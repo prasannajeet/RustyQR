@@ -4,6 +4,11 @@
 [advisories]
 db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
+ignore = [
+    # paste is a compile-time proc macro whose author archived it: unmaintained, with no known vulnerability. Candle's
+    # gemm crates, pulp and tokenizers use it, and none of their releases drop it yet. Remove this line once they do.
+    { id = "RUSTSEC-2024-0436", reason = "unmaintained proc macro used by candle and tokenizers, no vulnerability" },
+]
 
 [licenses]
 allow = [
