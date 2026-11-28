@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -107,7 +108,7 @@ class ScanViewModelRiskTest {
             viewModel.scan(OTHER_URL)
             advanceUntilIdle()
 
-            assertEquals(listOf(risk, risk), checker.dispatchers)
+            assertEquals<List<ContinuationInterceptor?>>(listOf(risk, risk), checker.dispatchers)
         }
 
     @Test
