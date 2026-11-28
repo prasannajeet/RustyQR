@@ -76,3 +76,9 @@ iosApp/iosApp/Info.plist
 /docs/adr
 /.claude/worktrees
 CLAUDE.md
+
+# Quishing model training output (weights, checkpoints, eval reports): published to the Hub, never committed
+ml/quishing/out/
+ml/quishing/.pytest_cache/
+__pycache__/
+.venv-quishing/
