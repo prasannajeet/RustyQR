@@ -58,8 +58,7 @@ class ScanViewModelRiskTest {
     private fun viewModel(checker: FakeUrlRiskChecker) =
         ScanViewModel(GrantedPermissions, riskChecker = checker, riskDispatcher = risk, log = { logged += it })
 
-    private fun ScanViewModel.scan(content: String) =
-        onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult(content)))
+    private fun ScanViewModel.scan(content: String) = onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult(content)))
 
     @Test
     fun sheetOpensBeforeTheVerdictThenShowsIt() =
