@@ -1,6 +1,12 @@
 [workspace]
-members = ["crates/core", "crates/ffi", "crates/risk-candle", "crates/wasm"]
+members = ["crates/core", "crates/ffi", "crates/risk-candle", "crates/wasm", "patches/paste"]
 resolver = "2"
+
+# `paste` is archived (RUSTSEC-2024-0436). Candle's gemm crates, pulp and tokenizers still depend on it, so a local
+# crate takes its place and forwards `paste!` to `pastey`, its maintained fork. Remove this entry and patches/paste
+# once gemm, pulp and tokenizers release without `paste`.
+[patch.crates-io]
+paste = { path = "patches/paste" }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
