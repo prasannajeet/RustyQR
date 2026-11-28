@@ -229,7 +229,8 @@ repo, and is listed here:
 
 | Variable | Needed for | Required |
 |---|---|---|
-| `RUSTYQR_RISK_MODEL_DIR` | `cargo bench -p rusty-qr-risk-candle` against a real risk model: a folder holding its `model.safetensors`, `tokenizer.json` and `config.json`. Without it the benchmarks use the tiny test fixture | No |
+| `HF_TOKEN` | `ml/quishing/publish.py`, to upload a trained risk model to the Hugging Face Hub. Use a write token from your Hugging Face settings. Training and evaluating need no token | Only to publish |
+| `RUSTYQR_RISK_MODEL_DIR` | `cargo bench -p rusty-qr-risk-candle` against a real risk model: a folder holding its `model.safetensors`, `tokenizer.json` and `config.json`. Without it the benchmarks use the tiny test fixture. The `real_model` test (`--features real-model`) also reads it, with the `parity.json` that `ml/quishing/evaluate.py` writes | No |
 
 ### Versioning
 
