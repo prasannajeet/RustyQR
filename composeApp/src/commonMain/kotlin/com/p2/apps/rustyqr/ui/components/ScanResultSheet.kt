@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.p2.apps.rustyqr.bridge.openUrl
 import com.p2.apps.rustyqr.bridge.plainTextClipEntry
 import com.p2.apps.rustyqr.model.QrContentType
+import com.p2.apps.rustyqr.model.RiskVerdict
 import com.p2.apps.rustyqr.model.ScanResult
 import com.p2.apps.rustyqr.model.detectContentType
 import kotlinx.coroutines.launch
@@ -43,11 +44,15 @@ import rustyqr.composeapp.generated.resources.scan_clip_label
  *
  * Content taller than half the container opens partially expanded at half the container height and expands to
  * the full content height; shorter content is shown in full. Swiping down dismisses and fires [onDismiss].
+ *
+ * The sheet opens before the URL risk check finishes. A [RiskVerdict.Suspicious] [urlRisk] adds a warning above the
+ * content when it arrives; any other value, or none, leaves the sheet as it is.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanResultSheet(
     result: ScanResult,
+    urlRisk: RiskVerdict?,
     onDismiss: () -> Unit,
     onScanAgain: () -> Unit,
 ) {
@@ -86,6 +91,8 @@ fun ScanResultSheet(
                 contentType = contentType,
                 modifier = Modifier.align(Alignment.Start),
             )
+
+            UrlRiskWarning(urlRisk = urlRisk)
 
             ScanResultContent(content = result.content)
 

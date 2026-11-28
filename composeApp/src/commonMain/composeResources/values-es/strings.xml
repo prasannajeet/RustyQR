@@ -42,6 +42,8 @@
     <string name="scan_camera_blocked_title">Cámara no disponible</string>
     <string name="scan_camera_blocked_body">El acceso a la cámara está desactivado en este dispositivo. Vuelve a activarlo y regresa.</string>
     <string name="scan_try_again">Reintentar</string>
+    <string name="scan_risk_title">Este enlace podría ser de phishing</string>
+    <string name="scan_risk_body">Su dirección se parece a las que se usan para robar contraseñas o datos de pago. Ábrelo solo si confías en el origen de este código QR.</string>
 
     <string name="content_type_url">URL</string>
     <string name="content_type_text">TEXTO</string>

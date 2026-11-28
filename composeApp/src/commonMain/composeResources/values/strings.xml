@@ -42,6 +42,8 @@
     <string name="scan_camera_blocked_title">Camera unavailable</string>
     <string name="scan_camera_blocked_body">Camera access is turned off on this device. Turn it back on, then come back.</string>
     <string name="scan_try_again">Try Again</string>
+    <string name="scan_risk_title">This link might be a phishing site</string>
+    <string name="scan_risk_body">Its address looks like the ones used to steal passwords or payment details. Open it only if you trust where this QR code came from.</string>
 
     <string name="content_type_url">URL</string>
     <string name="content_type_text">TEXT</string>
