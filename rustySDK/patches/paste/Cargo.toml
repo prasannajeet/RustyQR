@@ -1,0 +1,16 @@
+# Stands in for the archived `paste` crate (RUSTSEC-2024-0436) through [patch.crates-io] in the workspace manifest.
+# Candle's gemm crates, pulp and tokenizers depend on `paste` and use only its `paste!` macro, which this crate
+# forwards to `pastey`, the maintained fork the advisory names. Delete this folder and the patch entry once those
+# crates release without `paste`.
+[package]
+name = "paste"
+version = "1.0.15"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+pastey = "0.2.3"
+
+[lints]
+workspace = true
