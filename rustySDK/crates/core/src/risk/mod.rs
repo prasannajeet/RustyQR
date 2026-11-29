@@ -1,9 +1,11 @@
 //! URL risk check for scanned QR codes ("quishing" check).
 //!
 //! This module is the risk domain. It owns the language ([`RiskScore`], [`RiskVerdict`],
-//! [`RiskPolicy`]), the rules (input limits, the threshold) and the port, [`UrlRiskModel`], that a
-//! scoring model implements. No model runtime is imported here: the Candle adapter lives in the
-//! `rusty-qr-risk-candle` crate and is passed in through the port, so the rules are tested with a fake.
+//! [`RiskPolicy`]), the rules (input limits, the threshold), the port a scoring model implements
+//! ([`UrlRiskModel`]), the files a model is loaded from ([`ModelFiles`]) and the wired check
+//! ([`RiskChecker`]). No model runtime is imported or named here. An adapter crate implements the
+//! port and builds a [`RiskChecker`] from [`ModelFiles`], so the rules are tested with a fake and a
+//! different model changes the adapter and nothing else.
 //!
 //! There is deliberately no "safe" verdict. A score below the threshold means the check has nothing
 //! to warn about, which is not the same as the URL being safe.
@@ -27,6 +29,8 @@
 //! ```
 
 mod error;
+
+use std::collections::BTreeMap;
 
 pub use error::RiskError;
 
@@ -142,6 +146,69 @@ pub fn assess(url: &str, model: &dyn UrlRiskModel, policy: &RiskPolicy) -> Resul
         Ok(RiskVerdict::Suspicious { score })
     } else {
         Ok(RiskVerdict::NoWarning)
+    }
+}
+
+/// The files a model is loaded from, by file name.
+///
+/// Which files a model needs is the adapter's business. Everything between the app and the adapter
+/// (the model download, the platform code, the FFI and wasm exports) only carries them, so a model
+/// in a different format changes the adapter and nothing else.
+#[derive(Default)]
+#[must_use]
+pub struct ModelFiles {
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl ModelFiles {
+    /// Collects files from `(name, contents)` pairs. A later file with the same name replaces an
+    /// earlier one.
+    pub fn new(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Self {
+        Self {
+            files: files.into_iter().collect(),
+        }
+    }
+
+    /// Adds one file, replacing any earlier file with the same name.
+    pub fn insert(&mut self, name: String, contents: Vec<u8>) {
+        self.files.insert(name, contents);
+    }
+
+    /// Takes one file out, so an adapter can own its contents without copying them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RiskError::InvalidInput`] if there is no file called `name`.
+    pub fn take(&mut self, name: &str) -> Result<Vec<u8>, RiskError> {
+        self.files.remove(name).ok_or_else(|| RiskError::InvalidInput {
+            reason: format!("the model file {name} is missing"),
+        })
+    }
+}
+
+/// The risk check, wired: a model behind the port and the policy its scores are judged by.
+///
+/// An adapter crate builds one from [`ModelFiles`]. The FFI and wasm exports hold this type, so they
+/// never name the model behind it.
+#[must_use]
+pub struct RiskChecker {
+    model: Box<dyn UrlRiskModel + Send + Sync>,
+    policy: RiskPolicy,
+}
+
+impl RiskChecker {
+    /// Wires a model to a policy.
+    pub fn new(model: Box<dyn UrlRiskModel + Send + Sync>, policy: RiskPolicy) -> Self {
+        Self { model, policy }
+    }
+
+    /// Assesses one scanned URL with [`assess`].
+    ///
+    /// # Errors
+    ///
+    /// Returns any error [`assess`] returns.
+    pub fn assess(&self, url: &str) -> Result<RiskVerdict, RiskError> {
+        assess(url, self.model.as_ref(), &self.policy)
     }
 }
 

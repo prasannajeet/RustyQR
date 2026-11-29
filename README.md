@@ -229,7 +229,7 @@ repo, and is listed here:
 
 | Variable | Needed for | Required |
 |---|---|---|
-| `RUSTYQR_RISK_MODEL_DIR` | `cargo bench -p rusty-qr-risk-candle` against a real risk model: a folder holding its `model.safetensors`, `tokenizer.json` and `config.json`. Without it the benchmarks use the tiny test fixture | No |
+| `RUSTYQR_RISK_MODEL_DIR` | `cargo bench -p rusty-qr-risk-model` against a real risk model: the folder holding its files. Without it the benchmarks use the tiny test fixture | No |
 
 ### Versioning
 
