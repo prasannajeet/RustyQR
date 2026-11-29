@@ -1,13 +1,12 @@
-package com.p2.apps.rustyqr.bridge
+package com.p2.apps.rustyqr.model
 
 import arrow.core.Either
-import com.p2.apps.rustyqr.model.QrError
 
 /**
- * The encoding half of the Rust QR library, as the Generate screen needs it.
+ * Generates QR codes, as the Generate screen needs it.
  *
- * [QrBridge] is the production implementation. The seam lets ViewModel tests substitute a fake. Both functions
- * are blocking, so call them off the main thread.
+ * [com.p2.apps.rustyqr.bridge.QrBridge] is the production implementation. The seam lets ViewModel tests substitute a
+ * fake. Both functions are blocking, so call them off the main thread.
  */
 interface QrEncoder {
     /**
@@ -22,7 +21,7 @@ interface QrEncoder {
     ): Either<QrError, ByteArray>
 
     /**
-     * Asks Rust whether [content] fits in a QR code, using the same encoder as [generateQrPng].
+     * Reports whether [content] fits in a QR code, using the same encoder as [generateQrPng].
      *
      * @return [Either.Right] with `true` when generation would not fail on length, `false` when it would return
      *   [QrError.ContentTooLong], or [Either.Left] with [QrError.InvalidInput] for empty content, or another

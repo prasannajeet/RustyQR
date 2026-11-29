@@ -103,17 +103,18 @@ composeApp/src/
 │       │   ├── navigation/                 # Tab sealed hierarchy
 │       │   └── theme/                      # RustyQrTheme, Color, Type, Shape, Motion
 │       └── bridge/                         # platform contracts: expect declarations, plus the QrBridge object
-│           ├── QrBridge.kt                 # object (not an expect), implements QrEncoder: generateQrPng, contentFits, decodeQr, decodeQrFromRaw
-│           ├── QrEncoder.kt                # plain interface (not an expect): generateQrPng + contentFits, the seam GenerateViewModel tests fake
-│           ├── CameraPreview.kt            # @Composable — platform draws the live preview + decodes frames
+│           ├── QrBridge.kt                 # object (not an expect), the QrEncoder and QrDecoder adapter: generateQrPng, contentFits, decodeLuma
+│           ├── RustUrlRiskChecker.kt       # class (not an expect), the UrlRiskChecker adapter
+│           ├── CameraPreview.kt            # @Composable — platform draws the live preview; frames go to the QrDecoder port
 │           ├── CameraPermission.kt         # expect funs — status check, request, permanent-denied, openAppSettings
-│           ├── CameraPermissions.kt        # plain interface + PlatformCameraPermissions, the seam ScanViewModel tests fake
+│           ├── PlatformCameraPermissions.kt # object, the CameraPermissions adapter over the expect funs above
+│           ├── PlatformResultActions.kt    # object, the ResultActions adapter: haptic, open, copy
 │           ├── DebugBuild.kt               # expect val isDebugBuild
 │           ├── FrameFiles.kt               # FrameFiles interface + expect fun frameFiles() for debug frame recording
 │           ├── HapticFeedback.kt           # expect fun — triggerHaptic
 │           ├── Logging.kt                  # expect fun — logInfo
 │           ├── OpenUrl.kt                  # expect fun — openUrl
-│           ├── PlainTextClipEntry.kt       # expect fun — clipboard entry for plain text
+│           ├── CopyPlainText.kt            # expect fun — copyPlainText
 │           ├── ShareQrImage.kt             # expect fun — system share sheet with PNG bytes
 │           ├── SaveQrImage.kt              # expect fun — save PNG to gallery / photos
 │           └── ImageDecoder.kt             # expect fun — platform image bytes → ImageBitmap
@@ -194,7 +195,7 @@ Every time shared code needs platform hardware or a platform API, it goes throug
 `expect / actual` declaration in the `bridge/` package. The one exception is Rust:
 
 ```
-commonMain/bridge/QrBridge.kt     object QrBridge : QrEncoder { fun generateQrPng(...): Either<QrError, ByteArray>; fun contentFits(...) }
+commonMain/bridge/QrBridge.kt     object QrBridge : QrEncoder, QrDecoder { generateQrPng(...); contentFits(...); decodeLuma(...) }
         │
         └─► :rustyqr-bindings generated Kotlin (commonMain API, one actual per platform)
               ├─ Android: JNA → librusty_qr_ffi.so
@@ -203,11 +204,13 @@ commonMain/bridge/QrBridge.kt     object QrBridge : QrEncoder { fun generateQrPn
 
 `QrBridge` is **one `commonMain` object over the generated bindings**, not an `expect`. The bindings
 module already contains the per-platform actuals, so `composeApp` needs none. `QrBridge` calls the
-generated functions, wraps `generateQrPng`, `contentFits`, `decodeQr` and `decodeQrFromRaw` in
+generated functions, wraps `generateQrPng`, `contentFits` and `decodeLuma` in
 `Either.catch`, and maps `FfiQrException` to the app's `QrError`. Any other throwable becomes
-`EncodingFailed` on the encode paths and `DecodingFailed` on the decode paths. `QrBridge` implements the plain `QrEncoder` interface
-(`generateQrPng`, `contentFits`), which `GenerateViewModel` takes as its last constructor parameter so
-tests can fake it.
+`EncodingFailed` on the encode paths and `DecodingFailed` on the decode path. `QrBridge` implements two ports
+from `model/`: `QrEncoder` (`generateQrPng`, `contentFits`), which `GenerateViewModel` takes as a constructor
+parameter so tests can fake it, and `QrDecoder` (`decodeLuma`), which the camera reads every frame with.
+`cameraQrDecoder` in `bridge/CameraPreview.kt` is the one place the camera's decoder is chosen, and the platform
+camera code never calls Rust itself.
 
 ### Conventions
 

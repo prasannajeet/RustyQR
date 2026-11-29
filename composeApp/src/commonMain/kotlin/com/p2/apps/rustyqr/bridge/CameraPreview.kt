@@ -3,6 +3,7 @@ package com.p2.apps.rustyqr.bridge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.QrDecoder
 import com.p2.apps.rustyqr.model.ScanResult
 
 /**
@@ -50,3 +51,10 @@ expect fun CameraPreview(
     onCameraError: (CameraFailure) -> Unit,
     modifier: Modifier = Modifier,
 )
+
+/**
+ * The decoder every [CameraPreview] actual reads frames with: the Rust decoder. This is the one place the camera's
+ * decoder is chosen, so a different decoder changes this line and its adapter, and nothing in the platform camera
+ * code.
+ */
+internal val cameraQrDecoder: QrDecoder = QrBridge

@@ -105,7 +105,7 @@ composeApp/src/androidMain/
 │       ├── Logging.android.kt          # actual — Log.i
 │       ├── HapticFeedback.android.kt   # actual — HapticFeedbackType via View
 │       ├── OpenUrl.android.kt          # actual — Intent(ACTION_VIEW)
-│       ├── PlainTextClipEntry.android.kt # actual — ClipEntry for plain text
+│       ├── CopyPlainText.android.kt    # actual — ClipboardManager.setPrimaryClip
 │       ├── ShareQrImage.android.kt     # actual — Intent(ACTION_SEND) via FileProvider
 │       ├── SaveQrImage.android.kt      # actual — MediaStore.Images
 │       └── ImageDecoder.android.kt     # actual — BitmapFactory → ImageBitmap
@@ -149,7 +149,7 @@ sequenceDiagram
     participant CAM as CameraX<br/>ImageAnalysis
     participant ANA as Frame Analyzer<br/>(analysis executor thread)
     participant FLAG as FrameDispatcher.isScanning<br/>(rememberUpdatedState)
-    participant JNI as QrBridge → generated Kotlin<br/>→ JNA → .so
+    participant JNI as QrDecoder (QrBridge)<br/>→ generated Kotlin → JNA → .so
     participant VM as ScanViewModel<br/>(main thread)
     participant UI as ScanScreen /<br/>CameraPreview
 
@@ -159,14 +159,14 @@ sequenceDiagram
         FLAG-->>ANA: skip frame, close proxy
     else true
         ANA->>ANA: copy Y-plane, strip row padding
-        ANA->>JNI: QrBridge.decodeQrFromRaw(pixels, w, h)
+        ANA->>JNI: FrameDispatcher.decode → decodeLuma(pixels, w, h)
         alt Either.Left (no QR — most frames)
             JNI-->>ANA: discard silently
         else Either.Right (QR decoded)
             JNI-->>ANA: ScanResult(content)
             ANA->>VM: FrameDispatcher.deliver → mainExecutor.execute { latest onQrDecoded }
             VM->>VM: ignore if the sheet is already open (first decode wins, main thread only)
-            VM->>VM: triggerHaptic()
+            VM->>VM: actions.hapticTap()
             VM->>VM: isScanning=false, sheetContent=result, isSheetVisible=true
             VM-->>UI: StateFlow emits
             UI->>FLAG: recomposition updates rememberUpdatedState

@@ -46,7 +46,7 @@ import rustyqr.composeapp.generated.resources.generate_qr_content_description
  * Card displaying the generated QR code image with share and save icon buttons.
  *
  * [onClose] fires when the user taps the top-end close button, which animates the screen back to
- * the input form via the existing [GenerateQRCodeScreenIntent.ClearResult] path.
+ * the input form via the existing [GenerateScreenIntent.ClearResult] path.
  */
 @Composable
 fun QrResultCard(

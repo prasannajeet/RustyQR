@@ -2,8 +2,7 @@
 //!
 //! This module provides [`generate_png`] for turning text content into a PNG
 //! image containing a QR code, [`generate_with_config`] for configurable
-//! generation, [`content_fits`] for checking capacity without rendering, and
-//! [`get_library_version`] for querying the crate version at runtime.
+//! generation, and [`content_fits`] for checking capacity without rendering.
 //!
 //! # Pipeline
 //!
@@ -165,14 +164,6 @@ pub fn content_fits(content: &str) -> Result<bool, QrError> {
 fn content_fits_at_level(content: &str, error_correction: QrErrorCorrection) -> Result<bool, QrError> {
     validate_content(content)?;
     Ok(segment::encode_bits(content.as_bytes(), error_correction.to_ec_level()).is_some())
-}
-
-/// Returns the version of this library as declared in `Cargo.toml`.
-///
-/// This function is infallible and always returns a non-empty string.
-#[must_use]
-pub fn get_library_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
 }
 
 /// Renders a `QrCode` to a PNG byte buffer of `size` x `size` pixels.
@@ -343,11 +334,6 @@ mod tests {
             }
         }
         Ok(())
-    }
-
-    #[test]
-    fn library_version_matches_cargo() {
-        assert_eq!(get_library_version(), "0.1.0");
     }
 
     #[test]

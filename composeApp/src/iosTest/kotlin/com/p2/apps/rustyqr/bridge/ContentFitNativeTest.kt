@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.p2.apps.rustyqr.model.QrError
-import com.p2.apps.rustyqr.ui.mvi.GenerateQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.GenerateScreenIntent
 import com.p2.apps.rustyqr.ui.viewmodels.GenerateViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -108,11 +108,11 @@ class ContentFitNativeTest {
                 }
             val viewModel = ViewModelProvider.create(store, factory)[GenerateViewModel::class]
 
-            viewModel.onIntent(GenerateQRCodeScreenIntent.UpdateText("7".repeat(NUMERIC_CAPACITY)))
+            viewModel.onIntent(GenerateScreenIntent.UpdateText("7".repeat(NUMERIC_CAPACITY)))
             advanceUntilIdle()
             assertTrue(viewModel.state.value.canGenerate)
 
-            viewModel.onIntent(GenerateQRCodeScreenIntent.UpdateText("7".repeat(NUMERIC_CAPACITY + 1)))
+            viewModel.onIntent(GenerateScreenIntent.UpdateText("7".repeat(NUMERIC_CAPACITY + 1)))
             advanceUntilIdle()
             assertTrue(viewModel.state.value.isInputTooLong)
         }

@@ -1,6 +1,9 @@
 package com.p2.apps.rustyqr.camera
 
+import arrow.core.Either
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.QrDecoder
+import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.model.ScanResult
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
@@ -10,7 +13,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 private enum class Phase { Live, Failed, Closed }
 
 /**
- * Routes camera-thread events to the caller's callbacks.
+ * Routes camera-thread events to the caller's callbacks, and decodes frames through the [QrDecoder] port.
  *
  * The camera and its analyzer outlive any single composition, so nothing here may hold a callback or flag
  * captured at creation. Each callback is a plain lambda that is invoked at the moment it is needed, which lets the
@@ -59,6 +62,19 @@ internal class FrameDispatcher(
         if (!isLive()) return
         postToMain { if (isLive()) onQrDecoded(result) }
     }
+
+    /**
+     * Decodes a frame that [onFrame] accepted with [decoder], on the analysis thread, and delivers a found code as
+     * [deliver] does. [pixels] is packed luma, as [QrDecoder.decodeLuma] takes it.
+     *
+     * @return what the decoder returned, so the caller can time and record the frame.
+     */
+    fun decode(
+        decoder: QrDecoder,
+        pixels: ByteArray,
+        width: Int,
+        height: Int,
+    ): Either<QrError, ScanResult> = decoder.decodeLuma(pixels, width, height).onRight(::deliver)
 
     /**
      * Reports that the camera could not start. Delivered to the failure callback on the main thread, once;

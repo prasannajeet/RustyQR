@@ -38,7 +38,7 @@ pub fn decode_image(bytes: &[u8]) -> Result<String, JsError> {
 #[wasm_bindgen(js_name = libraryVersion)]
 #[must_use]
 pub fn library_version() -> String {
-    encoder::get_library_version()
+    rusty_qr_core::library_version()
 }
 
 /// A model's files, by file name, to load a `UrlRiskChecker` from. Exported to JavaScript as

@@ -35,7 +35,7 @@ fn bytes_that_are_not_an_image_are_an_error() {
 
 #[wasm_bindgen_test]
 fn library_version_matches_core() {
-    assert_eq!(library_version(), rusty_qr_core::encoder::get_library_version());
+    assert_eq!(library_version(), rusty_qr_core::library_version());
 }
 
 const RISK_WEIGHTS: &[u8] = include_bytes!("../../risk-model/tests/fixtures/tiny-bert/model.safetensors");

@@ -2,11 +2,11 @@ package com.p2.apps.rustyqr.ui.viewmodels
 
 import arrow.core.left
 import arrow.core.right
-import com.p2.apps.rustyqr.bridge.CameraPermissions
+import com.p2.apps.rustyqr.model.CameraPermissions
 import com.p2.apps.rustyqr.model.RiskCheckError
 import com.p2.apps.rustyqr.model.RiskVerdict
 import com.p2.apps.rustyqr.model.ScanResult
-import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.ScanScreenIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -56,9 +56,15 @@ class ScanViewModelRiskTest {
     }
 
     private fun viewModel(checker: FakeUrlRiskChecker) =
-        ScanViewModel(GrantedPermissions, riskChecker = checker, riskDispatcher = risk, log = { logged += it })
+        ScanViewModel(
+            GrantedPermissions,
+            riskChecker = checker,
+            riskDispatcher = risk,
+            log = { logged += it },
+            actions = FakeResultActions(),
+        )
 
-    private fun ScanViewModel.scan(content: String) = onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult(content)))
+    private fun ScanViewModel.scan(content: String) = onIntent(ScanScreenIntent.FrameDecoded(ScanResult(content)))
 
     @Test
     fun sheetOpensBeforeTheVerdictThenShowsIt() =
@@ -103,7 +109,7 @@ class ScanViewModelRiskTest {
             val checker = FakeUrlRiskChecker()
             val viewModel = viewModel(checker)
 
-            viewModel.onIntent(ScanQRCodeScreenIntent.StartScanning)
+            viewModel.onIntent(ScanScreenIntent.StartScanning)
             viewModel.scan(OTHER_URL)
             advanceUntilIdle()
 
@@ -132,7 +138,7 @@ class ScanViewModelRiskTest {
             val viewModel = viewModel(FakeUrlRiskChecker(verdictFor = { suspicious.right() }))
 
             viewModel.scan(PHISHING_URL)
-            viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
+            viewModel.onIntent(ScanScreenIntent.DismissSheet)
             viewModel.scan("plain text")
             advanceUntilIdle()
 
@@ -146,7 +152,7 @@ class ScanViewModelRiskTest {
             val viewModel = viewModel(FakeUrlRiskChecker(verdictFor = { suspicious.right() }))
 
             viewModel.scan(PHISHING_URL)
-            viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
+            viewModel.onIntent(ScanScreenIntent.DismissSheet)
             advanceUntilIdle()
 
             assertNull(viewModel.state.value.urlRisk)
@@ -160,7 +166,7 @@ class ScanViewModelRiskTest {
             advanceUntilIdle()
             assertEquals(suspicious, viewModel.state.value.urlRisk)
 
-            viewModel.onIntent(ScanQRCodeScreenIntent.ResumeScanning)
+            viewModel.onIntent(ScanScreenIntent.DismissSheet)
 
             assertNull(viewModel.state.value.urlRisk)
         }
@@ -171,7 +177,7 @@ class ScanViewModelRiskTest {
             val checker = FakeUrlRiskChecker()
             val viewModel = viewModel(checker)
 
-            viewModel.onIntent(ScanQRCodeScreenIntent.StartScanning)
+            viewModel.onIntent(ScanScreenIntent.StartScanning)
             advanceUntilIdle()
 
             assertEquals(1, checker.loads)
@@ -184,7 +190,7 @@ class ScanViewModelRiskTest {
             val missing = RiskCheckError.ModelUnavailable("the model files are not in the app").left()
             val viewModel = viewModel(FakeUrlRiskChecker(loadResult = missing))
 
-            viewModel.onIntent(ScanQRCodeScreenIntent.StartScanning)
+            viewModel.onIntent(ScanScreenIntent.StartScanning)
             advanceUntilIdle()
 
             assertEquals(listOf("URL risk check unavailable: the model files are not in the app"), logged)

@@ -1,10 +1,16 @@
 package com.p2.apps.rustyqr.camera
 
+import arrow.core.Either
+import arrow.core.left
+import arrow.core.right
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.QrDecoder
+import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.model.ScanResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class FrameDispatcherTest {
@@ -13,6 +19,10 @@ class FrameDispatcherTest {
     private var decodedSink: (ScanResult) -> Unit = {}
     private var readySink: () -> Unit = {}
     private var errorSink: (CameraFailure) -> Unit = {}
+
+    /** What the fake decoder answers, and every frame it was given, as (pixels, width, height). */
+    private var decodeAnswer: Either<QrError, ScanResult> = QrError.DecodingFailed("no code").left()
+    private val decodedFrames = mutableListOf<Triple<ByteArray, Int, Int>>()
 
     private val dispatcher =
         FrameDispatcher(
@@ -23,8 +33,56 @@ class FrameDispatcherTest {
             postToMain = { mainQueue.addLast(it) },
         )
 
+    private val decoder =
+        QrDecoder { pixels, width, height ->
+            decodedFrames += Triple(pixels, width, height)
+            decodeAnswer
+        }
+
     private fun runMain() {
         while (mainQueue.isNotEmpty()) mainQueue.removeFirst()()
+    }
+
+    @Test
+    fun decodeHandsTheFrameToTheDecoderAndDeliversAFoundCode() {
+        val delivered = mutableListOf<String>()
+        decodedSink = { delivered += it.content }
+        decodeAnswer = ScanResult("found").right()
+        val pixels = ByteArray(6)
+
+        val result = dispatcher.decode(decoder, pixels, width = 3, height = 2)
+        runMain()
+
+        assertEquals(1, decodedFrames.size)
+        assertSame(pixels, decodedFrames.single().first)
+        assertEquals(3 to 2, decodedFrames.single().second to decodedFrames.single().third)
+        assertEquals(decodeAnswer, result)
+        assertEquals(listOf("found"), delivered)
+    }
+
+    @Test
+    fun decodeDeliversNothingWhenTheFrameHoldsNoCode() {
+        val delivered = mutableListOf<String>()
+        decodedSink = { delivered += it.content }
+
+        val result = dispatcher.decode(decoder, ByteArray(1), width = 1, height = 1)
+        runMain()
+
+        assertTrue(result.isLeft())
+        assertEquals(emptyList(), delivered)
+    }
+
+    @Test
+    fun aCodeDecodedAfterCloseIsNotDelivered() {
+        val delivered = mutableListOf<String>()
+        decodedSink = { delivered += it.content }
+        decodeAnswer = ScanResult("late").right()
+        dispatcher.close()
+
+        dispatcher.decode(decoder, ByteArray(1), width = 1, height = 1)
+        runMain()
+
+        assertEquals(emptyList(), delivered)
     }
 
     @Test

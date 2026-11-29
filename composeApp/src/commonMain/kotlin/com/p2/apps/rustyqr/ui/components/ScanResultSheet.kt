@@ -22,15 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.p2.apps.rustyqr.bridge.openUrl
-import com.p2.apps.rustyqr.bridge.plainTextClipEntry
 import com.p2.apps.rustyqr.model.QrContentType
 import com.p2.apps.rustyqr.model.RiskVerdict
 import com.p2.apps.rustyqr.model.ScanResult
 import com.p2.apps.rustyqr.model.detectContentType
+import com.p2.apps.rustyqr.ui.mvi.ScanScreenIntent
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import rustyqr.composeapp.generated.resources.Res
@@ -43,7 +41,11 @@ import rustyqr.composeapp.generated.resources.scan_clip_label
  * Modal bottom sheet displaying the decoded QR code result.
  *
  * Content taller than half the container opens partially expanded at half the container height and expands to
- * the full content height; shorter content is shown in full. Swiping down dismisses and fires [onDismiss].
+ * the full content height; shorter content is shown in full. Swiping down sends [ScanScreenIntent.DismissSheet].
+ *
+ * Every button sends an intent to [onIntent] and the ViewModel acts on the result: Open sends
+ * [ScanScreenIntent.OpenContent], Copy sends [ScanScreenIntent.CopyContent] and then closes the sheet, and Scan Again
+ * closes it.
  *
  * The sheet opens before the URL risk check finishes. A [RiskVerdict.Suspicious] [urlRisk] adds a warning above the
  * content when it arrives; any other value, or none, leaves the sheet as it is.
@@ -53,25 +55,23 @@ import rustyqr.composeapp.generated.resources.scan_clip_label
 fun ScanResultSheet(
     result: ScanResult,
     urlRisk: RiskVerdict?,
-    onDismiss: () -> Unit,
-    onScanAgain: () -> Unit,
+    onIntent: (ScanScreenIntent) -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboard.current
     val contentType = detectContentType(result.content)
     val clipLabel = stringResource(Res.string.scan_clip_label)
 
     val copyAndDismiss: () -> Unit = {
         scope.launch {
-            clipboard.setClipEntry(plainTextClipEntry(clipLabel, result.content))
+            onIntent(ScanScreenIntent.CopyContent(clipLabel))
             sheetState.hide()
-            onDismiss()
+            onIntent(ScanScreenIntent.DismissSheet)
         }
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onIntent(ScanScreenIntent.DismissSheet) },
         sheetState = sheetState,
         tonalElevation = 3.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -97,8 +97,8 @@ fun ScanResultSheet(
             ScanResultContent(content = result.content)
 
             ScanResultActions(
-                content = result.content,
                 isUrl = contentType == QrContentType.URL,
+                onOpen = { onIntent(ScanScreenIntent.OpenContent) },
                 onCopy = copyAndDismiss,
             )
 
@@ -107,7 +107,7 @@ fun ScanResultSheet(
                 onClick = {
                     scope.launch {
                         sheetState.hide()
-                        onScanAgain()
+                        onIntent(ScanScreenIntent.DismissSheet)
                     }
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -166,8 +166,8 @@ private fun ScanResultContent(content: String) {
 /** Open and copy actions for URLs; a single copy action otherwise. */
 @Composable
 private fun ScanResultActions(
-    content: String,
     isUrl: Boolean,
+    onOpen: () -> Unit,
     onCopy: () -> Unit,
 ) {
     if (isUrl) {
@@ -177,7 +177,7 @@ private fun ScanResultActions(
         ) {
             AmberButton(
                 text = stringResource(Res.string.action_open),
-                onClick = { openUrl(content) },
+                onClick = onOpen,
                 modifier = Modifier.weight(1f),
             )
             OutlineButton(

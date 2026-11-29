@@ -1,9 +1,9 @@
 package com.p2.apps.rustyqr.ui.viewmodels
 
-import com.p2.apps.rustyqr.bridge.CameraPermissions
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.CameraPermissions
 import com.p2.apps.rustyqr.model.ScanResult
-import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.ScanScreenIntent
 import com.p2.apps.rustyqr.ui.mvi.ScanScreenState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,7 +46,13 @@ class ScanViewModelTest {
      */
     private val dispatcher = StandardTestDispatcher()
     private val permissions = FakePermissions()
-    private val viewModel = ScanViewModel(permissions, riskChecker = FakeUrlRiskChecker(), riskDispatcher = dispatcher)
+    private val viewModel =
+        ScanViewModel(
+            permissions,
+            riskChecker = FakeUrlRiskChecker(),
+            riskDispatcher = dispatcher,
+            actions = FakeResultActions(),
+        )
 
     @BeforeTest
     fun setUp() {
@@ -60,7 +66,7 @@ class ScanViewModelTest {
 
     private fun startCamera() {
         // The state a granted permission produces, reached directly instead of through StartScanning.
-        viewModel.onIntent(ScanQRCodeScreenIntent.PermissionResult(granted = true))
+        viewModel.onIntent(ScanScreenIntent.PermissionResult(granted = true))
     }
 
     private fun assertDismissed() {
@@ -77,7 +83,7 @@ class ScanViewModelTest {
         startCamera()
         assertEquals(true, viewModel.state.value.isCameraWarmingUp)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.NoCamera))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.NoCamera))
 
         val state = viewModel.state.value
         assertEquals(CameraFailure.NoCamera, state.cameraFailure)
@@ -89,7 +95,7 @@ class ScanViewModelTest {
     @Test
     fun cameraFailedKeepsPermissionSoTheErrorIsNotShownAsDenied() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
         assertEquals(true, viewModel.state.value.hasPermission)
         assertEquals(CameraFailure.CouldNotStart, viewModel.state.value.cameraFailure)
     }
@@ -97,9 +103,9 @@ class ScanViewModelTest {
     @Test
     fun retryClearsTheFailureAndStartsTheCameraAgain() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.RetryCamera)
+        viewModel.onIntent(ScanScreenIntent.RetryCamera)
 
         val state = viewModel.state.value
         assertNull(state.cameraFailure)
@@ -111,10 +117,10 @@ class ScanViewModelTest {
     @Test
     fun retryIsIgnoredWhenThereIsNoCamera() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.NoCamera))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.NoCamera))
         val failed = viewModel.state.value
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.RetryCamera)
+        viewModel.onIntent(ScanScreenIntent.RetryCamera)
 
         assertEquals(failed, viewModel.state.value)
     }
@@ -122,7 +128,7 @@ class ScanViewModelTest {
     @Test
     fun retryWithoutAFailureDoesNothing() {
         val before = viewModel.state.value
-        viewModel.onIntent(ScanQRCodeScreenIntent.RetryCamera)
+        viewModel.onIntent(ScanScreenIntent.RetryCamera)
         assertEquals(before, viewModel.state.value)
     }
 
@@ -130,7 +136,7 @@ class ScanViewModelTest {
     fun cameraReadyClearsTheWarmUpAndKeepsTheCameraRunning() {
         startCamera()
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraReady)
+        viewModel.onIntent(ScanScreenIntent.CameraReady)
 
         val state = viewModel.state.value
         assertFalse(state.isCameraWarmingUp)
@@ -142,8 +148,8 @@ class ScanViewModelTest {
     fun secondFrameDecodedIsIgnoredAndTheFirstResultWins() {
         startCamera()
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("first")))
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("second")))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("first")))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("second")))
 
         val state = viewModel.state.value
         assertEquals(ScanResult("first"), state.sheetContent)
@@ -154,7 +160,7 @@ class ScanViewModelTest {
     fun decodeOpensTheSheetAndStopsScanning() {
         startCamera()
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("a")))
 
         assertTrue(viewModel.state.value.isSheetVisible)
         assertFalse(viewModel.state.value.isScanning)
@@ -163,19 +169,9 @@ class ScanViewModelTest {
     @Test
     fun dismissSheetStopsTheCameraAndHidesTheSheet() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("a")))
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
-
-        assertDismissed()
-    }
-
-    @Test
-    fun resumeScanningBehavesLikeDismissingTheSheet() {
-        startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
-
-        viewModel.onIntent(ScanQRCodeScreenIntent.ResumeScanning)
+        viewModel.onIntent(ScanScreenIntent.DismissSheet)
 
         assertDismissed()
     }
@@ -183,11 +179,11 @@ class ScanViewModelTest {
     @Test
     fun decodeAfterDismissIsAccepted() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("first")))
-        viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("first")))
+        viewModel.onIntent(ScanScreenIntent.DismissSheet)
         startCamera()
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("second")))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("second")))
 
         val state = viewModel.state.value
         assertEquals(ScanResult("second"), state.sheetContent)
@@ -197,12 +193,12 @@ class ScanViewModelTest {
     @Test
     fun resumeWithPermissionGrantedInSettingsStartsTheCamera() {
         permissions.permanentlyDenied = true
-        viewModel.onIntent(ScanQRCodeScreenIntent.PermissionResult(granted = false))
+        viewModel.onIntent(ScanScreenIntent.PermissionResult(granted = false))
         assertTrue(viewModel.state.value.isPermanentlyDenied)
         permissions.permanentlyDenied = false
         permissions.granted = true
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         val state = viewModel.state.value
         assertTrue(state.hasPermission)
@@ -214,10 +210,10 @@ class ScanViewModelTest {
 
     @Test
     fun resumeWhilePermissionIsStillDeniedKeepsTheDeniedScreen() {
-        viewModel.onIntent(ScanQRCodeScreenIntent.PermissionResult(granted = false))
+        viewModel.onIntent(ScanScreenIntent.PermissionResult(granted = false))
         val denied = viewModel.state.value
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         assertEquals(denied, viewModel.state.value)
     }
@@ -226,7 +222,7 @@ class ScanViewModelTest {
     fun resumeBeforePermissionWasEverRequestedDoesNotStartTheCamera() {
         permissions.granted = true
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         assertEquals(ScanScreenState(), viewModel.state.value)
     }
@@ -234,11 +230,11 @@ class ScanViewModelTest {
     @Test
     fun resumeWithPermissionAlreadyGrantedLeavesARunningCameraAlone() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraReady)
+        viewModel.onIntent(ScanScreenIntent.CameraReady)
         permissions.granted = true
         val running = viewModel.state.value
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         assertEquals(running, viewModel.state.value)
     }
@@ -246,45 +242,45 @@ class ScanViewModelTest {
     @Test
     fun previewStartedShowsTheWarmUpLoaderAgainAfterTheCameraWasReady() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraReady)
+        viewModel.onIntent(ScanScreenIntent.CameraReady)
         assertFalse(viewModel.state.value.isCameraWarmingUp)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.PreviewStarted)
+        viewModel.onIntent(ScanScreenIntent.PreviewStarted)
 
         assertTrue(viewModel.state.value.isCameraWarmingUp)
     }
 
     @Test
     fun previewStartedWithTheCameraOffDoesNotShowTheLoader() {
-        viewModel.onIntent(ScanQRCodeScreenIntent.PreviewStarted)
+        viewModel.onIntent(ScanScreenIntent.PreviewStarted)
         assertFalse(viewModel.state.value.isCameraWarmingUp)
 
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
-        viewModel.onIntent(ScanQRCodeScreenIntent.PreviewStarted)
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.PreviewStarted)
         assertFalse(viewModel.state.value.isCameraWarmingUp)
     }
 
     @Test
     fun failureWhileTheSheetShowsKeepsTheSheetUntilItIsDismissed() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("a")))
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("b")))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("b")))
         assertEquals(ScanResult("a"), viewModel.state.value.sheetContent)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
+        viewModel.onIntent(ScanScreenIntent.DismissSheet)
         assertFalse(viewModel.state.value.isSheetVisible)
     }
 
     @Test
     fun failureWithNoSheetThenRetryStillOpensTheSheetOnTheNextDecode() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
-        viewModel.onIntent(ScanQRCodeScreenIntent.RetryCamera)
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.RetryCamera)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("a")))
 
         val state = viewModel.state.value
         assertTrue(state.isSheetVisible)
@@ -294,11 +290,11 @@ class ScanViewModelTest {
     @Test
     fun resumeWhileBlockedWithTheResultSheetOpenDoesNotScan() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("first")))
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.BlockedByDevice))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("first")))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.BlockedByDevice))
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("second")))
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("second")))
 
         val state = viewModel.state.value
         assertFalse(state.isScanning)
@@ -310,11 +306,11 @@ class ScanViewModelTest {
     @Test
     fun retryWithTheResultSheetOpenDoesNotScan() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("first")))
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("first")))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.RetryCamera)
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("second")))
+        viewModel.onIntent(ScanScreenIntent.RetryCamera)
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("second")))
 
         assertFalse(viewModel.state.value.isScanning)
         assertEquals(ScanResult("first"), viewModel.state.value.sheetContent)
@@ -323,10 +319,10 @@ class ScanViewModelTest {
     @Test
     fun failureWhileResultSheetIsVisibleSurvivesDismissingTheSheet() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult("a")))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
+        viewModel.onIntent(ScanScreenIntent.DismissSheet)
 
         val state = viewModel.state.value
         assertEquals(CameraFailure.CouldNotStart, state.cameraFailure)
@@ -336,10 +332,10 @@ class ScanViewModelTest {
     @Test
     fun resumeWhileBlockedByDeviceClearsTheFailureAndRestartsTheCamera() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.BlockedByDevice))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.BlockedByDevice))
         assertEquals(CameraFailure.BlockedByDevice, viewModel.state.value.cameraFailure)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         val state = viewModel.state.value
         assertNull(state.cameraFailure)
@@ -351,10 +347,10 @@ class ScanViewModelTest {
     @Test
     fun resumeWhileNotBlockedKeepsOtherFailures() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.NoCamera))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.NoCamera))
         val failed = viewModel.state.value
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         assertEquals(failed, viewModel.state.value)
     }
@@ -362,10 +358,10 @@ class ScanViewModelTest {
     @Test
     fun resumeWhileCouldNotStartKeepsTheFailureAndWaitsForTryAgain() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.CouldNotStart))
         val failed = viewModel.state.value
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         assertEquals(failed, viewModel.state.value)
     }
@@ -373,10 +369,10 @@ class ScanViewModelTest {
     @Test
     fun blockedByDeviceCannotBeRetriedWithTheRetryIntent() {
         startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.CameraFailed(CameraFailure.BlockedByDevice))
+        viewModel.onIntent(ScanScreenIntent.CameraFailed(CameraFailure.BlockedByDevice))
         val blocked = viewModel.state.value
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.RetryCamera)
+        viewModel.onIntent(ScanScreenIntent.RetryCamera)
 
         assertEquals(blocked, viewModel.state.value)
     }
@@ -385,7 +381,7 @@ class ScanViewModelTest {
     fun startScanningWithPermissionStartsTheCameraWithoutAsking() {
         permissions.granted = true
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.StartScanning)
+        viewModel.onIntent(ScanScreenIntent.StartScanning)
 
         val state = viewModel.state.value
         assertTrue(state.hasPermission)
@@ -399,7 +395,7 @@ class ScanViewModelTest {
     fun startScanningWithoutPermissionAsksAndAppliesTheAnswer() {
         permissions.permanentlyDenied = true
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.StartScanning)
+        viewModel.onIntent(ScanScreenIntent.StartScanning)
         assertEquals(1, permissions.pendingRequests.size)
         assertFalse(viewModel.state.value.permissionRequested)
         permissions.pendingRequests.single()(false)
@@ -413,7 +409,7 @@ class ScanViewModelTest {
 
     @Test
     fun grantingThePermissionFromTheDialogStartsTheCamera() {
-        viewModel.onIntent(ScanQRCodeScreenIntent.RequestPermission)
+        viewModel.onIntent(ScanScreenIntent.RequestPermission)
         permissions.pendingRequests.single()(true)
 
         assertTrue(viewModel.state.value.isCameraActive)
@@ -422,11 +418,11 @@ class ScanViewModelTest {
     @Test
     fun resumeAfterGrantingInSettingsClearsThePermanentlyDeniedFlag() {
         permissions.permanentlyDenied = true
-        viewModel.onIntent(ScanQRCodeScreenIntent.PermissionResult(granted = false))
+        viewModel.onIntent(ScanScreenIntent.PermissionResult(granted = false))
         assertTrue(viewModel.state.value.isPermanentlyDenied)
         permissions.granted = true
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed)
+        viewModel.onIntent(ScanScreenIntent.ScreenResumed)
 
         assertFalse(viewModel.state.value.isPermanentlyDenied)
         assertTrue(viewModel.state.value.hasPermission)
@@ -434,7 +430,7 @@ class ScanViewModelTest {
 
     @Test
     fun openSettingsIsForwardedToThePlatform() {
-        viewModel.onIntent(ScanQRCodeScreenIntent.OpenSettings)
+        viewModel.onIntent(ScanScreenIntent.OpenSettings)
 
         assertEquals(1, permissions.settingsOpened)
     }

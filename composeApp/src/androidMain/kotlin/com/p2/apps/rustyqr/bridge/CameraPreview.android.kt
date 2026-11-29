@@ -37,7 +37,8 @@ import java.util.concurrent.Executors
  * Android actual — CameraX [PreviewView] with [ImageAnalysis] for live QR decoding.
  *
  * Camera session stays alive when [isScanning] is false; only analysis is paused.
- * Frame analyzer: extracts Y-plane from [ImageProxy] → [QrBridge.decodeQrFromRaw].
+ * Frame analyzer: extracts the Y plane from [ImageProxy] and decodes it with [cameraQrDecoder] through the
+ * [FrameDispatcher].
  * [arrow.core.Either.Left] (no QR found) is silently discarded — expected for most frames.
  *
  * The camera outlives recompositions, so [rememberFrameDispatcher] reads [isScanning], [onQrDecoded],
@@ -268,9 +269,8 @@ private class FrameAnalyzer(
 
         val packed = packLumaRows(bytes, proxy.width, proxy.height, plane.rowStride).getOrNull() ?: return
         if (LOG_FRAME_TIMINGS) timings.endCopy()
-        val decoded = QrBridge.decodeQrFromRaw(packed, proxy.width, proxy.height)
+        val decoded = dispatcher.decode(cameraQrDecoder, packed, proxy.width, proxy.height)
         if (LOG_FRAME_TIMINGS) timings.endRust(decoded)
-        decoded.onRight(dispatcher::deliver)
         // After the result is dispatched, so the blocking write cannot delay it. `bytes` keeps the row padding.
         frameRecorder.record(bytes, proxy.width, proxy.height, plane.rowStride, decoded.getOrNull()?.content)
     }

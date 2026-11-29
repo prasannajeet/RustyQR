@@ -43,8 +43,10 @@ BASELINE_PHISHING_LABEL = "Not Safe"
 LABELS = ("legitimate", "phishing")  # index = class id; the Rust adapter finds "phishing" by name
 PHISHING = LABELS.index("phishing")
 
-MAX_TOKENS = 128  # must match MAX_TOKENS in rustySDK/crates/risk-model
-MAX_URL_BYTES = 2048  # must match MAX_URL_BYTES in rustySDK/crates/core/src/risk
+# Both must match the Rust constants of the same names. evaluate.py records them in parity.json, and the Rust
+# real_model test fails if the app's differ.
+MAX_TOKENS = 128  # rustySDK/crates/risk-model
+MAX_URL_BYTES = 2048  # rustySDK/crates/core/src/risk
 
 # --- Split ------------------------------------------------------------------------------------------
 

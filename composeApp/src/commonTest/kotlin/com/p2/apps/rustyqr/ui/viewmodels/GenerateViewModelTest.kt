@@ -8,10 +8,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
-import com.p2.apps.rustyqr.bridge.QrEncoder
+import com.p2.apps.rustyqr.model.QrEncoder
 import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.ui.UiText
-import com.p2.apps.rustyqr.ui.mvi.GenerateQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.GenerateScreenIntent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,7 +125,7 @@ class GenerateViewModelTest {
         return ViewModelProvider.create(store, factory)[GenerateViewModel::class]
     }
 
-    private fun GenerateViewModel.type(text: String) = onIntent(GenerateQRCodeScreenIntent.UpdateText(text))
+    private fun GenerateViewModel.type(text: String) = onIntent(GenerateScreenIntent.UpdateText(text))
 
     @Test
     fun rustFitsAboveOldByteLimitCanGenerate() =
@@ -137,7 +137,7 @@ class GenerateViewModelTest {
             viewModel.type(text)
             advanceUntilIdle()
             assertTrue(viewModel.state.value.canGenerate)
-            viewModel.onIntent(GenerateQRCodeScreenIntent.Generate)
+            viewModel.onIntent(GenerateScreenIntent.Generate)
             advanceUntilIdle()
 
             assertEquals(listOf(text), encoder.checked)
@@ -154,7 +154,7 @@ class GenerateViewModelTest {
             viewModel.type("abc")
             advanceUntilIdle()
             assertTrue(viewModel.state.value.isInputTooLong)
-            viewModel.onIntent(GenerateQRCodeScreenIntent.Generate)
+            viewModel.onIntent(GenerateScreenIntent.Generate)
             advanceUntilIdle()
 
             assertEquals(tooLongError, viewModel.state.value.error)
@@ -262,7 +262,7 @@ class GenerateViewModelTest {
             viewModel.type("abc")
             advanceUntilIdle()
             assertTrue(viewModel.state.value.canGenerate)
-            viewModel.onIntent(GenerateQRCodeScreenIntent.Generate)
+            viewModel.onIntent(GenerateScreenIntent.Generate)
             advanceUntilIdle()
 
             assertEquals(listOf("abc"), encoder.generated)
@@ -296,7 +296,7 @@ class GenerateViewModelTest {
 
             viewModel.type("abc")
             advanceUntilIdle()
-            viewModel.onIntent(GenerateQRCodeScreenIntent.Generate)
+            viewModel.onIntent(GenerateScreenIntent.Generate)
             advanceUntilIdle()
 
             assertEquals(tooLongError, viewModel.state.value.error)
@@ -331,7 +331,7 @@ class GenerateViewModelTest {
 
             viewModel.type("abc")
             advanceUntilIdle()
-            viewModel.onIntent(GenerateQRCodeScreenIntent.Generate)
+            viewModel.onIntent(GenerateScreenIntent.Generate)
             advanceUntilIdle()
 
             assertEquals(failedError, viewModel.state.value.error)
@@ -367,7 +367,7 @@ class GenerateViewModelTest {
         val viewModel = viewModel(FakeQrEncoder())
         viewModel.type("abc")
         advanceUntilIdle()
-        viewModel.onIntent(GenerateQRCodeScreenIntent.Generate)
+        viewModel.onIntent(GenerateScreenIntent.Generate)
         advanceUntilIdle()
         return viewModel
     }
@@ -377,7 +377,7 @@ class GenerateViewModelTest {
         runTest(dispatcher) {
             val viewModel = generatedViewModel()
 
-            viewModel.onIntent(GenerateQRCodeScreenIntent.SaveQr)
+            viewModel.onIntent(GenerateScreenIntent.SaveQr)
             advanceUntilIdle()
 
             assertEquals(listOf(listOf<Byte>(1) to "rusty-qr-abc"), savedImages.calls)
@@ -391,7 +391,7 @@ class GenerateViewModelTest {
         runTest(dispatcher) {
             val viewModel = generatedViewModel()
 
-            viewModel.onIntent(GenerateQRCodeScreenIntent.ShareQr)
+            viewModel.onIntent(GenerateScreenIntent.ShareQr)
             advanceUntilIdle()
 
             assertEquals(listOf(listOf<Byte>(1) to "rusty-qr-abc"), sharedImages.calls)
@@ -405,7 +405,7 @@ class GenerateViewModelTest {
             saveResult = "disk full".left()
             val viewModel = generatedViewModel()
 
-            viewModel.onIntent(GenerateQRCodeScreenIntent.SaveQr)
+            viewModel.onIntent(GenerateScreenIntent.SaveQr)
             advanceUntilIdle()
 
             assertEquals(saveFailedError, viewModel.state.value.error)
@@ -418,7 +418,7 @@ class GenerateViewModelTest {
             shareResult = "no share target".left()
             val viewModel = generatedViewModel()
 
-            viewModel.onIntent(GenerateQRCodeScreenIntent.ShareQr)
+            viewModel.onIntent(GenerateScreenIntent.ShareQr)
             advanceUntilIdle()
 
             assertEquals(shareFailedError, viewModel.state.value.error)

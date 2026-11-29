@@ -84,7 +84,13 @@ def parity_cases(splits, test_scores, threshold):
         if wanted.get(example.label, 0) > 0:
             wanted[example.label] -= 1
             picked.append({"url": example.url, "label": data.LABELS[example.label], "score": float(value)})
-    return {"threshold": threshold, "max_tokens": data.MAX_TOKENS, "urls": picked}
+    # The limits the model was trained and scored with. The Rust parity test checks the app uses the same ones.
+    return {
+        "threshold": threshold,
+        "max_tokens": data.MAX_TOKENS,
+        "max_url_bytes": data.MAX_URL_BYTES,
+        "urls": picked,
+    }
 
 
 def long_case(model_dir, splits):
