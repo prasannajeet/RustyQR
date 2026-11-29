@@ -41,11 +41,14 @@ chain: it runs Cargo, runs the UniFFI generator and hands the results to `compos
 ```mermaid
 graph TB
     subgraph "Rust workspace (rustySDK/)"
-        CORE["rusty-qr-core<br/>pure Rust business logic"]
+        CORE["rusty-qr-core<br/>rules and ports"]
+        CODEC["rusty-qr-codec<br/>the QR and image adapters"]
         RISK["rusty-qr-risk-model<br/>the risk model adapter"]
         FFI["rusty-qr-ffi<br/>UniFFI proc-macro exports"]
+        CORE --> CODEC
         CORE --> RISK
         CORE --> FFI
+        CODEC --> FFI
         RISK --> FFI
     end
 
@@ -114,13 +117,14 @@ iOS flow:      Gradle runs cargo for the active target  →  .a  →  cinterop l
 ## The Shared Foundation — Rust + UniFFI
 
 Both branches start from the same place: the `rusty-qr-ffi` crate, which wraps `rusty-qr-core` and
-annotates every public function with a UniFFI macro.
+annotates every public function with a UniFFI macro. It builds one `QrCodec` from the adapters in
+`rusty-qr-codec`, its composition root, and every export calls it.
 
 ```rust
 // rustySDK/crates/ffi/src/lib.rs
 #[uniffi::export]
 fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, FfiQrError> {
-    rusty_qr_core::encoder::generate_png(content, size).map_err(FfiQrError::from)
+    QR.generate_png(content, size).map_err(FfiQrError::from)
 }
 ```
 
@@ -173,8 +177,8 @@ and exports:
 
 | JavaScript export            | Rust core call                 | Returns                    |
 |------------------------------|--------------------------------|----------------------------|
-| `generatePng(content, size)` | `encoder::generate_png`        | PNG bytes (`Uint8Array`)   |
-| `decodeImage(bytes)`         | `decoder::decode`              | the QR content (`string`)  |
+| `generatePng(content, size)` | `QrCodec::generate_png`        | PNG bytes (`Uint8Array`)   |
+| `decodeImage(bytes)`         | `QrCodec::decode`              | the QR content (`string`)  |
 | `libraryVersion()`           | `library_version`              | the core version (`string`) |
 | `new ModelFiles()`, `files.add(name, bytes)` | `rusty_qr_core::risk::ModelFiles` | the model's files, by name |
 | `new UrlRiskChecker(files, threshold)` | `rusty_qr_risk_model::risk_checker` | a loaded risk check |
@@ -237,7 +241,7 @@ lists them):
 ### Build profiles
 
 - **Debug** builds use Cargo's `dev` profile. `rustySDK/Cargo.toml` optimises the dependencies
-  (`image`, `rqrr`, `qrcode`, and `rusty-qr-core` itself), so debug builds still scan at a realistic
+  (`image`, `rqrr`, `qrcode`, `rusty-qr-codec` and `rusty-qr-core`), so debug builds still scan at a realistic
   speed. Debug builds cover all three Android ABIs, listed in `androidAbis` in `gradle.properties`.
 - **Release** builds need `-PreleaseBuild=true`. Xcode adds the flag for every configuration except
   Debug. `composeApp` has a `verifyReleaseRustProfile` task, wired into `androidApp` release packaging and the iOS

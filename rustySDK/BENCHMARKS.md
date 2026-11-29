@@ -1,6 +1,6 @@
 # Benchmark Results
 
-Measured on Apple Silicon (M-series) via `cargo bench -p rusty-qr-core` (Criterion, 100 samples). Only the `content_fits` and `generate_png` rows were re-measured; the other rows keep their earlier values. The `generate_png` rows were measured on a heavily loaded machine, so they are upper bounds: rendering at whole pixels per module replaced a render at 8 px per module followed by a resize.
+Measured on Apple Silicon (M-series) with Criterion, 100 samples. The benchmarks run with `cargo bench -p rusty-qr-codec`; these rows were measured when they lived in `rusty-qr-core`, and the code they time is byte-for-byte the same. Only the `content_fits` and `generate_png` rows were re-measured; the other rows keep their earlier values. The `generate_png` rows were measured on a heavily loaded machine, so they are upper bounds: rendering at whole pixels per module replaced a render at 8 px per module followed by a resize.
 
 | Benchmark                                                   | Measured | Target          | Status                                     |
 |-------------------------------------------------------------|----------|-----------------|--------------------------------------------|
@@ -25,7 +25,7 @@ The PNG PRD 5.1 targets are met with significant margin; the camera-path target 
 ## How to reproduce
 
 ```bash
-cd rustySDK && cargo bench -p rusty-qr-core
+cd rustySDK && cargo bench -p rusty-qr-codec
 ```
 
 Results are stored in `target/criterion/` with HTML reports.
