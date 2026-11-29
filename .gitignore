@@ -82,3 +82,7 @@ ml/quishing/out/
 ml/quishing/.pytest_cache/
 __pycache__/
 .venv-quishing/
+
+# URL risk model, downloaded by scripts/fetch-model.sh from the Hub commit pinned in ml/quishing/model.lock.json
+composeApp/src/commonMain/composeResources/files/model/
+web/rust-demo/model/

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Rusty-QR developer onboarding — checks (and optionally installs) every tool
-# required to build the project on Android and iOS. Run this once after cloning.
+# required to build the project on Android and iOS, and downloads the URL risk model.
+# Run this once after cloning.
 #
 # Usage:
 #   scripts/bootstrap.sh              # check, prompt to auto-install missing tools
@@ -354,6 +355,20 @@ else
     skipped "iOS build requires macOS — skipping Xcode / xcodegen / swiftlint / swiftformat checks"
     echo
 fi
+
+# ---------------------------------------------------------------------------
+# URL risk model — downloaded, never committed (scripts/fetch-model.sh)
+# ---------------------------------------------------------------------------
+section "URL risk model"
+if [[ ! -f "$REPO_ROOT/ml/quishing/model.lock.json" ]]; then
+    skipped "no model pinned yet (ml/quishing/model.lock.json); the apps build without the risk check"
+elif "$REPO_ROOT/scripts/fetch-model.sh" --check >/dev/null 2>&1; then
+    pass "risk model in place"
+else
+    fail "risk model not downloaded"
+    maybe_install "risk model" "\"$REPO_ROOT/scripts/fetch-model.sh\"" || true
+fi
+echo
 
 # ---------------------------------------------------------------------------
 # Claude Code — rust-analyzer LSP plugin (enabled in .claude/settings.json)

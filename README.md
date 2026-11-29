@@ -142,7 +142,9 @@ cd Rusty-QR
 
 Verifies (and optionally installs) every remaining tool: Rust toolchain + Android/iOS
 cross-compile targets, JDK 17+, the Android SDK and NDK, `xcodegen`, `swiftlint`, `swiftformat`. iOS
-checks are skipped automatically on non-macOS hosts.
+checks are skipped automatically on non-macOS hosts. Once a URL risk model is pinned in
+`ml/quishing/model.lock.json`, it also downloads the model with `scripts/fetch-model.sh` (about 45 MB, checked by
+SHA-256, never committed). Until then the apps build and run without the risk check.
 
 ```bash
 ./scripts/bootstrap.sh              # interactive — prompts to install anything missing
@@ -229,7 +231,8 @@ repo, and is listed here:
 
 | Variable | Needed for | Required |
 |---|---|---|
-| `HF_TOKEN` | `ml/quishing/publish.py`, to upload a trained risk model to the Hugging Face Hub. Use a write token from your Hugging Face settings. Training and evaluating need no token | Only to publish |
+| `HF_TOKEN` | `ml/quishing/publish.py`, to upload a trained risk model to the Hugging Face Hub. Use a write token from your Hugging Face settings. Training and evaluating need no token. `scripts/fetch-model.sh` also sends it if it's set, which only matters if the model repo is private | Only to publish |
+| `RUSTYQR_MODEL_BASE_URL` | `scripts/fetch-model.sh`, to download the risk model from a mirror instead of `https://huggingface.co`. The SHA-256 check still applies | No |
 | `RUSTYQR_RISK_MODEL_DIR` | `cargo bench -p rusty-qr-risk-model` against a real risk model: the folder holding its files. Without it the benchmarks use the tiny test fixture. The `real_model` test (`--features real-model`) also reads it, with the `parity.json` that `ml/quishing/evaluate.py` writes | No |
 
 ### Versioning

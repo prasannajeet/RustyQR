@@ -70,6 +70,12 @@ training uses its GPU (MPS) by itself; `--cpu` turns that off.
 
 7. Commit `ml/quishing/model.lock.json`. It pins the exact upload, so every build downloads the same model.
 
+8. Download it into the apps and the web demo:
+
+   ```bash
+   scripts/fetch-model.sh
+   ```
+
 Everything except the lock file goes to `ml/quishing/out/`, which git ignores. The weights never go into git.
 
 ## Environment variables
