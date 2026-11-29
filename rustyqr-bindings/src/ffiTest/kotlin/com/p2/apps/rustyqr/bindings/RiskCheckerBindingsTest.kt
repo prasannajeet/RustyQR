@@ -11,21 +11,21 @@ private const val VALID_THRESHOLD = 0.5f
 
 /**
  * The risk checker's constructor and errors through the generated bindings. A model can't be loaded here (these tests
- * have no files), so they check what crosses the boundary when loading fails: each Rust error arrives as its own
- * exception class.
+ * have no model files), so they check what crosses the boundary when loading fails: each Rust error arrives as its
+ * own exception class. The files cross as a map from file name to bytes, so nothing here knows the model's format.
  */
 class RiskCheckerBindingsTest {
     @Test
     fun thresholdAboveOneFailsWithInvalidScore() {
         assertFailsWith<FfiRiskException.InvalidScore> {
-            FfiUrlRiskChecker(byteArrayOf(), byteArrayOf(), byteArrayOf(), THRESHOLD_ABOVE_ONE)
+            FfiUrlRiskChecker(emptyMap(), THRESHOLD_ABOVE_ONE)
         }
     }
 
     @Test
-    fun unreadableConfigFailsWithInvalidInput() {
+    fun missingModelFilesFailWithInvalidInput() {
         assertFailsWith<FfiRiskException.InvalidInput> {
-            FfiUrlRiskChecker(byteArrayOf(), "{}".encodeToByteArray(), "{}".encodeToByteArray(), VALID_THRESHOLD)
+            FfiUrlRiskChecker(mapOf("unrelated.txt" to byteArrayOf(1)), VALID_THRESHOLD)
         }
     }
 }

@@ -17,12 +17,20 @@ import rustyqr.composeapp.generated.resources.Res
 /** Where `scripts/fetch-model.sh` puts the model in compose resources. */
 private const val MODEL_DIR = "files/model"
 
+/** Written by `scripts/fetch-model.sh`: the model's file names, one per line. */
+private const val FILE_LIST = "files.txt"
+
+/** Written by `scripts/fetch-model.sh`: the warning threshold from the model's lock file. */
+private const val THRESHOLD_FILE = "threshold.txt"
+
 /**
  * The URL risk check over the Rust core's [FfiUrlRiskChecker].
  *
- * The model files are bundled under `composeResources/files/model/` by `scripts/fetch-model.sh`. They are read and
- * loaded on first use, and the loaded model is kept for as long as this object lives. A failed load is kept too, so
- * a build without the model logs one failure instead of one per scan.
+ * The model files are bundled under `composeResources/files/model/` by `scripts/fetch-model.sh`, which also lists them
+ * in `files.txt`. This adapter hands every listed file to Rust by name and doesn't know the model's format, so a
+ * different model needs no change here. The files are read and loaded on first use, and the loaded model is kept for
+ * as long as this object lives. A failed load is kept too, so a build without the model logs one failure instead of
+ * one per scan.
  *
  * Both functions block while native code runs; the caller picks the dispatcher. [readModelFile] reads one file by
  * name and defaults to compose resources.
@@ -47,14 +55,14 @@ class RustUrlRiskChecker(
 
     private suspend fun loadChecker(): Either<RiskCheckError, FfiUrlRiskChecker> =
         either {
-            val files =
+            val bundle =
                 Either
-                    .catch { readModelFiles(readModelFile) }
+                    .catch { readBundle(readModelFile) }
                     .mapLeft { unavailable("the model files are not in the app", it) }
                     .bind()
-            val threshold = parseThreshold(files.threshold).bind()
+            val threshold = parseThreshold(bundle.threshold).bind()
             Either
-                .catch { FfiUrlRiskChecker(files.weights, files.tokenizer, files.config, threshold) }
+                .catch { FfiUrlRiskChecker(bundle.files, threshold) }
                 .mapLeft { unavailable("the model did not load", it) }
                 .bind()
         }
@@ -63,21 +71,25 @@ class RustUrlRiskChecker(
 /** The one risk checker the app uses, so the model is loaded once per process however many screens ask for it. */
 val sharedUrlRiskChecker: UrlRiskChecker = RustUrlRiskChecker()
 
-/** The four files `scripts/fetch-model.sh` bundles. */
-private class ModelFiles(
-    val weights: ByteArray,
-    val tokenizer: ByteArray,
-    val config: ByteArray,
+/** What `scripts/fetch-model.sh` bundles: the model's files by name, and the threshold. */
+private class ModelBundle(
+    val files: Map<String, ByteArray>,
     val threshold: ByteArray,
 )
 
-private suspend fun readModelFiles(read: suspend (String) -> ByteArray): ModelFiles =
-    ModelFiles(
-        weights = read("model.safetensors"),
-        tokenizer = read("tokenizer.json"),
-        config = read("config.json"),
-        threshold = read("threshold.txt"),
+private suspend fun readBundle(read: suspend (String) -> ByteArray): ModelBundle =
+    ModelBundle(
+        files = parseFileList(read(FILE_LIST)).associateWith { read(it) },
+        threshold = read(THRESHOLD_FILE),
     )
+
+/** The model's file names from `files.txt`: one per line, blank lines ignored. */
+internal fun parseFileList(bytes: ByteArray): List<String> =
+    bytes
+        .decodeToString()
+        .lines()
+        .map(String::trim)
+        .filter(String::isNotEmpty)
 
 /**
  * The warning threshold from `threshold.txt`, which `scripts/fetch-model.sh` copies from the model's lock file. It

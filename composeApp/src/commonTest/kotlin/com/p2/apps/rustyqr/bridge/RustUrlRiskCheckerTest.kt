@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** The parts of the adapter that run without the model: the threshold file and a build with no model in it. */
+/** The parts of the adapter that run without the model: its two small files and a build with no model in it. */
 class RustUrlRiskCheckerTest {
     @Test
     fun thresholdIsReadFromTheFile() {
@@ -21,6 +21,13 @@ class RustUrlRiskCheckerTest {
         for (text in listOf("1.5", "-0.1", "NaN", "", "high")) {
             assertIs<RiskCheckError.ModelUnavailable>(parseThreshold(text.encodeToByteArray()).leftOrNull(), text)
         }
+    }
+
+    @Test
+    fun fileListGivesOneNamePerLineAndSkipsBlanks() {
+        val listed = parseFileList("model.safetensors\r\n  tokenizer.json \n\nconfig.json\n".encodeToByteArray())
+        assertEquals(listOf("model.safetensors", "tokenizer.json", "config.json"), listed)
+        assertEquals(emptyList<String>(), parseFileList(ByteArray(0)))
     }
 
     @Test
@@ -39,6 +46,6 @@ class RustUrlRiskCheckerTest {
             val error = assertIs<RiskCheckError.ModelUnavailable>(loaded.leftOrNull())
             assertTrue("is not bundled" in error.reason, error.reason)
             assertEquals(error, assessed.leftOrNull())
-            assertEquals(listOf("model.safetensors"), asked)
+            assertEquals(listOf("files.txt"), asked)
         }
 }
