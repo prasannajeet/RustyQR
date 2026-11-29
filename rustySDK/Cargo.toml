@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/ffi", "crates/risk-candle", "crates/wasm", "patches/paste"]
+members = ["crates/core", "crates/ffi", "crates/risk-model", "crates/wasm", "patches/paste"]
 resolver = "2"
 
 # `paste` is archived (RUSTSEC-2024-0436). Candle's gemm crates, pulp and tokenizers still depend on it, so a local

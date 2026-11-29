@@ -11,7 +11,7 @@ Usage (from the repo root, after train.py):
     python ml/quishing/evaluate.py --smoke         # after train.py --smoke
 
 Writes ml/quishing/out/eval.json, and parity.json into the model folder: a few test URLs with the
-scores PyTorch gives them, which the Rust real-model test checks Candle against.
+scores PyTorch gives them, which the Rust real-model test checks the app's model adapter against.
 """
 
 import argparse

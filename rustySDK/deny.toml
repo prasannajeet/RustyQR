@@ -29,7 +29,7 @@ expression = "MIT"
 license-files = []
 
 [[licenses.clarify]]
-name = "rusty-qr-risk-candle"
+name = "rusty-qr-risk-model"
 expression = "MIT"
 license-files = []
 

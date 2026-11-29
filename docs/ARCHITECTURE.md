@@ -42,7 +42,7 @@ chain: it runs Cargo, runs the UniFFI generator and hands the results to `compos
 graph TB
     subgraph "Rust workspace (rustySDK/)"
         CORE["rusty-qr-core<br/>pure Rust business logic"]
-        RISK["rusty-qr-risk-candle<br/>Candle adapter for the risk check"]
+        RISK["rusty-qr-risk-model<br/>the risk model adapter"]
         FFI["rusty-qr-ffi<br/>UniFFI proc-macro exports"]
         CORE --> RISK
         CORE --> FFI
@@ -142,7 +142,7 @@ rustySDK/
 └── crates/
     ├── core/                  # pure Rust — no FFI, no UniFFI
     ├── ffi/                   # UniFFI exports + type wrappers (cdylib + staticlib)
-    ├── risk-candle/           # URL risk check adapter: Candle BERT + tokenizers, the only crate importing them
+    ├── risk-model/            # URL risk model adapter: BERT on Candle + tokenizers, the only crate importing them
     └── wasm/                  # wasm-bindgen exports for the browser demo (cdylib + rlib)
 ```
 
@@ -176,12 +176,15 @@ and exports:
 | `generatePng(content, size)` | `encoder::generate_png`        | PNG bytes (`Uint8Array`)   |
 | `decodeImage(bytes)`         | `decoder::decode`              | the QR content (`string`)  |
 | `libraryVersion()`           | `encoder::get_library_version` | the core version (`string`) |
-| `new UrlRiskChecker(weights, tokenizer, config, threshold)` | `rusty_qr_risk_candle::UrlRiskChecker::new` | a loaded risk check |
+| `new ModelFiles()`, `files.add(name, bytes)` | `rusty_qr_core::risk::ModelFiles` | the model's files, by name |
+| `new UrlRiskChecker(files, threshold)` | `rusty_qr_risk_model::risk_checker` | a loaded risk check |
 | `checker.assessUrl(url)`     | `rusty_qr_core::risk::assess`  | the score if suspicious, else `undefined` |
 
-The risk check lives in `core`'s `risk` module (the rules and the `UrlRiskModel` port) and in
-`risk-candle` (the model runtime behind that port). `ffi` and `wasm` reach it through
-`risk-candle`'s `UrlRiskChecker`, so they stay one-expression wrappers.
+The risk check lives in `core`'s `risk` module: the rules, the `UrlRiskModel` port, `ModelFiles` (a
+model's files, by name) and `RiskChecker` (a model wired to its policy). `risk-model` is the adapter
+behind the port, and the only crate that knows the model's runtime or file format. `ffi` and `wasm`
+hold a `RiskChecker` and name the adapter once, in the constructor that builds it, so a different
+model is a new adapter crate plus that one line in each.
 
 Core errors become JavaScript `Error` objects carrying the core's message. The crate builds as
 `cdylib` (the wasm module) plus `rlib` so `tests/web.rs` can link it.

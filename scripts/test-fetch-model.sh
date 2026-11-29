@@ -97,8 +97,9 @@ for dest in "$COMPOSE" "$WEB"; do
         cmp -s "$SERVED/$name" "$dest/$name" || die "$dest/$name was not installed"
     done
     [[ "$(cat "$dest/threshold.txt")" == "0.875" ]] || die "$dest/threshold.txt is wrong"
+    [[ "$(cat "$dest/files.txt")" == $'config.json\nmodel.safetensors\ntokenizer.json' ]] || die "$dest/files.txt is wrong"
 done
-pass "first run installs the three files and threshold.txt in both folders"
+pass "first run installs the files, threshold.txt and files.txt in both folders"
 if grep -q Bearer "$WORK/requests.log"; then die "sent an Authorization header without HF_TOKEN"; fi
 pass "no Authorization header without HF_TOKEN"
 
@@ -112,6 +113,9 @@ pass "second run downloads nothing and changes nothing"
 
 if fetch --check >/dev/null; then pass "--check passes when everything is in place"; else die "--check should pass"; fi
 
+rm "$COMPOSE/files.txt"
+if fetch --check >/dev/null 2>&1; then die "--check should fail with files.txt missing"; fi
+fetch >/dev/null
 rm "$WEB/tokenizer.json"
 if fetch --check >/dev/null 2>&1; then die "--check should fail with a file missing"; fi
 [[ ! -f "$WEB/tokenizer.json" ]] || die "--check must not download"
@@ -141,8 +145,36 @@ lock = json.load(open(sys.argv[1]))
 lock["files"]["../../evil"] = lock["files"]["config.json"]
 json.dump(lock, open(sys.argv[1], "w"))
 PY
-if fetch >/dev/null 2>&1; then die "an unexpected file name should be refused"; fi
-pass "a file name outside the three model files is refused"
+if fetch >/dev/null 2>&1; then die "a file name with a path in it should be refused"; fi
+pass "a file name with a path in it is refused"
+
+# Each of these names is served with a matching checksum, so only the name check can refuse it.
+for name in threshold.txt files.txt .hidden; do
+    printf 'payload' >"$SERVED/$name"
+    write_lock "$REVISION"
+    python3 - "$LOCK" "$name" "$(sha256 "$SERVED/$name")" <<'PY'
+import json, sys
+lock = json.load(open(sys.argv[1]))
+lock["files"][sys.argv[2]] = {"sha256": sys.argv[3], "size": 7}
+json.dump(lock, open(sys.argv[1], "w"))
+PY
+    if fetch >/dev/null 2>&1; then die "the file name $name should be refused"; fi
+done
+pass "names the script writes itself, and hidden files, are refused"
+
+printf 'vocabulary' >"$SERVED/vocab.txt"
+write_lock "$REVISION"
+python3 - "$LOCK" "$(sha256 "$SERVED/vocab.txt")" <<'PY'
+import json, sys
+lock = json.load(open(sys.argv[1]))
+lock["files"]["vocab.txt"] = {"sha256": sys.argv[2], "size": 10}
+json.dump(lock, open(sys.argv[1], "w"))
+PY
+fetch >/dev/null
+cmp -s "$SERVED/vocab.txt" "$WEB/vocab.txt" || die "an extra model file was not installed"
+[[ "$(cat "$WEB/files.txt")" == $'config.json\nmodel.safetensors\ntokenizer.json\nvocab.txt' ]] \
+    || die "files.txt does not list the extra file: $(cat "$WEB/files.txt")"
+pass "any file the lock lists is installed and listed, so another model format needs no change here"
 
 write_lock "$REVISION"
 rm -rf "$COMPOSE" "$WEB"
