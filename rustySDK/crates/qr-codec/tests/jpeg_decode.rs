@@ -1,14 +1,16 @@
-//! JPEG decode test: validates the JPEG decode path in `decoder::decode`.
+//! JPEG decode test: validates the JPEG decode path of `QrCodec::decode`.
 //!
 //! Generates a QR code as PNG, re-encodes the pixels as JPEG, and then
 //! decodes the JPEG bytes to confirm the content survives the lossy format.
 
-use rusty_qr_core::{decoder, encoder};
+mod common;
+
+use common::QR;
 
 #[test]
 fn decode_jpeg_encoded_qr() -> Result<(), Box<dyn std::error::Error>> {
     // Generate a QR PNG at a large size so the QR code survives JPEG compression.
-    let png = encoder::generate_png("jpeg test", 1024)?;
+    let png = QR.generate_png("jpeg test", 1024)?;
 
     // Load the PNG and re-encode as JPEG.
     let img = image::load_from_memory(&png)?;
@@ -17,7 +19,7 @@ fn decode_jpeg_encoded_qr() -> Result<(), Box<dyn std::error::Error>> {
     img.write_to(&mut cursor, image::ImageFormat::Jpeg)?;
 
     // Decode the JPEG bytes through the public API.
-    let result = decoder::decode(&jpeg_buf)?;
+    let result = QR.decode(&jpeg_buf)?;
     assert_eq!(result.content, "jpeg test", "JPEG decode must preserve QR content");
     Ok(())
 }

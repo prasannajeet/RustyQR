@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/ffi", "crates/risk-model", "crates/wasm", "patches/paste"]
+members = ["crates/core", "crates/ffi", "crates/qr-codec", "crates/risk-model", "crates/wasm", "patches/paste"]
 resolver = "2"
 
 # `paste` is archived (RUSTSEC-2024-0436). Candle's gemm crates, pulp and tokenizers still depend on it, so a local
@@ -28,12 +28,16 @@ allow_attributes_without_reason = "deny"
 debug = "line-tables-only"
 opt-level = 3
 
-# rusty-qr-core is optimised too, because the generic decode hot loop (rqrr, image) is
-# monomorphised into it. To step-debug core with optimisations off:
-#   - unit tests: cargo test --no-run --config 'profile.dev.package.rusty-qr-core.opt-level=0'
+# rusty-qr-codec is optimised too, because the generic decode hot loop (rqrr, image) is
+# monomorphised into it. To step-debug the codec with optimisations off:
+#   - unit tests: cargo test --no-run --config 'profile.dev.package.rusty-qr-codec.opt-level=0'
 #   - app builds (Gradle/Xcode run their own cargo, so a one-off --config never reaches them,
 #     and Cargo has no env var for per-package profiles): put
-#     [profile.dev.package.rusty-qr-core] opt-level = 0 in your user-level ~/.cargo/config.toml,
+#     [profile.dev.package.rusty-qr-codec] opt-level = 0 in your user-level ~/.cargo/config.toml,
 #     and remove it afterwards.
+# Core renders every pixel of a generated code, so it stays optimised as well.
+[profile.dev.package.rusty-qr-codec]
+opt-level = 3
+
 [profile.dev.package.rusty-qr-core]
 opt-level = 3

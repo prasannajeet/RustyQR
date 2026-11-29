@@ -4,13 +4,16 @@
 //! These tests treat `rusty_qr_core` as an external consumer (no access to
 //! private internals), validating the full public API surface.
 
-use rusty_qr_core::{decoder, encoder, QrConfig, QrErrorCorrection};
+mod common;
+
+use common::QR;
+use rusty_qr_core::{QrConfig, QrErrorCorrection};
 
 #[test]
 fn round_trip_preserves_content() -> Result<(), Box<dyn std::error::Error>> {
     let content = "https://example.com?foo=bar&baz=qux";
-    let png = encoder::generate_png(content, 256)?;
-    let result = decoder::decode(&png)?;
+    let png = QR.generate_png(content, 256)?;
+    let result = QR.decode(&png)?;
     assert_eq!(result.content, content);
     Ok(())
 }
@@ -18,8 +21,8 @@ fn round_trip_preserves_content() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn round_trip_unicode() -> Result<(), Box<dyn std::error::Error>> {
     let content = "Hello 世界 🌍";
-    let png = encoder::generate_png(content, 256)?;
-    let result = decoder::decode(&png)?;
+    let png = QR.generate_png(content, 256)?;
+    let result = QR.decode(&png)?;
     assert_eq!(result.content, content);
     Ok(())
 }
@@ -31,8 +34,8 @@ fn round_trip_with_config() -> Result<(), Box<dyn std::error::Error>> {
         size: 512,
         error_correction: QrErrorCorrection::High,
     };
-    let png = encoder::generate_with_config(content, config)?;
-    let result = decoder::decode(&png)?;
+    let png = QR.generate_with_config(content, config)?;
+    let result = QR.decode(&png)?;
     assert_eq!(result.content, content);
     Ok(())
 }
@@ -45,8 +48,8 @@ fn round_trip_long_content() -> Result<(), Box<dyn std::error::Error>> {
         size: 1024,
         error_correction: QrErrorCorrection::Low,
     };
-    let png = encoder::generate_with_config(&content, config)?;
-    let result = decoder::decode(&png)?;
+    let png = QR.generate_with_config(&content, config)?;
+    let result = QR.decode(&png)?;
     assert_eq!(result.content, content, "long content must survive round-trip");
     Ok(())
 }
@@ -65,8 +68,8 @@ fn round_trip_all_ecl_levels() -> Result<(), Box<dyn std::error::Error>> {
             size: 512,
             error_correction: level,
         };
-        let png = encoder::generate_with_config(content, config)?;
-        let result = decoder::decode(&png)?;
+        let png = QR.generate_with_config(content, config)?;
+        let result = QR.decode(&png)?;
         assert_eq!(
             result.content, content,
             "round-trip must preserve content at EC level {level:?}"

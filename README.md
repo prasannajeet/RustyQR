@@ -16,7 +16,7 @@
 
 <p><b>One Rust core · Two native apps</b></p>
 
-<sub>QR generation and live camera scanning. <code>rusty-qr-core</code> crate handles every byte of QR logic; auto-generated Kotlin bindings wire it to a single Compose Multiplatform UI that renders identically on both platforms.</sub>
+<sub>QR generation and live camera scanning. <code>rusty-qr-core</code> crate holds every QR rule, with the QR and image libraries behind its ports; auto-generated Kotlin bindings wire it to a single Compose Multiplatform UI that renders identically on both platforms.</sub>
 
 <br/><br/>
 
@@ -261,7 +261,7 @@ generated `iosApp.xcodeproj`.
 cd rustySDK
 cargo test --workspace                           # all tests
 cargo clippy --workspace --all-targets -- -D warnings  # lint
-cargo bench -p rusty-qr-core                     # benchmarks
+cargo bench -p rusty-qr-codec                    # benchmarks
 cargo deny check                                 # supply chain audit
 ```
 
@@ -303,7 +303,8 @@ graph TB
 
     subgraph "rustySDK — Rust core + FFI"
         FFI["rusty-qr-ffi<br/>UniFFI proc-macro exports"]
-        CORE["rusty-qr-core<br/>encoder · decoder"]
+        CORE["rusty-qr-core<br/>QR rules and ports"]
+        CODEC["rusty-qr-codec<br/>qrcode · rqrr · image"]
     end
 
     MVI --> QRB
@@ -313,6 +314,8 @@ graph TB
     BRIDGE_AND --> FFI
     BRIDGE_IOS --> FFI
     FFI --> CORE
+    FFI --> CODEC
+    CODEC -->|"implements the ports"| CORE
     MVI --> BRIDGE_EXP
 ```
 
@@ -325,7 +328,8 @@ requires (camera hardware, file I/O, haptics, system share sheet, clipboard, URL
 | ViewModel | Kotlin (commonMain)                 | Processes intents, owns state, manages the scan gate        |
 | Bridge    | `bridge/` package                   | `QrBridge` object over the Rust bindings; expect/actual for platform hardware and OS APIs |
 | FFI       | UniFFI (auto-generated Kotlin)      | Marshals types between Kotlin and Rust                      |
-| Core      | Rust                                | All QR encoding, decoding, validation, and error handling   |
+| Core      | Rust                                | QR rules: validation, drawing, errors, and the ports        |
+| Adapters  | Rust (`rusty-qr-codec`)             | QR symbols (`qrcode`, `rqrr`) and PNG/JPEG (`image`)        |
 
 </details>
 
@@ -475,7 +479,8 @@ Rusty-QR/
 │   └── README.md               # iOS build pipeline + Xcode/XcodeGen details
 │
 ├── rustySDK/                   # Rust workspace — all QR logic
-│   ├── crates/core/            # encoder · decoder · types · errors (no FFI)
+│   ├── crates/core/            # QR rules, ports, types, errors (no FFI, no QR or image library)
+│   ├── crates/qr-codec/        # adapters for the QR ports: qrcode, rqrr, image
 │   ├── crates/ffi/             # UniFFI thin wrappers
 │   ├── crates/wasm/            # wasm-bindgen exports for the browser demo
 │   └── README.md               # Rust SDK deep dive (ownership, cargo, FFI types)
@@ -530,7 +535,7 @@ For per-module details, see the nested READMEs linked above.
 | Rust formatting        | `rustfmt`       | `cargo fmt --check`                                                            |
 | Rust linting           | Clippy          | `cargo clippy --workspace --all-targets -- -D warnings`                        |
 | Rust tests             | Cargo test      | `cargo test --workspace`                                                       |
-| Rust benchmarks        | Criterion       | `cargo bench -p rusty-qr-core`                                                 |
+| Rust benchmarks        | Criterion       | `cargo bench -p rusty-qr-codec`                                                |
 | Rust supply chain      | cargo-deny      | `cargo deny check`                                                             |
 | Kotlin formatting      | ktlint          | `./gradlew :<module>:ktlintCheck`; `./gradlew lintKotlin` covers every module   |
 | Kotlin static analysis | detekt 2.0.0-alpha.6 | `./gradlew :<module>:detekt` (also runs the type-resolved `:composeApp:detektMainAndroid` and `:composeApp:detektHostTestAndroid`, `:androidApp:detektDebug`, `:rustyqr-bindings:detektMainJvm` and `:rustyqr-bindings:detektTestJvm`); `./gradlew lintKotlin` covers every module |

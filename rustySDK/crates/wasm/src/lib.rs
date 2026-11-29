@@ -1,16 +1,24 @@
 #![forbid(unsafe_code)]
-//! `rusty-qr-wasm` — `wasm-bindgen` exports of the `rusty-qr-core` engine for browsers.
+//! `rusty-qr-wasm` — `wasm-bindgen` exports of the `RustyQR` core for browsers.
 //!
 //! Every function delegates to the core in one expression. Core errors become JavaScript
 //! `Error` objects carrying the core's message. This crate holds no business logic.
 //!
-//! `ModelFiles` and `UrlRiskChecker` expose the URL risk check. [`WasmUrlRiskChecker::new`] is this
-//! crate's one reference to the model adapter (`rusty_qr_risk_model`): it is the composition root, and
-//! the model's files arrive as named bytes, so a different model changes that one line.
+//! `ModelFiles` and `UrlRiskChecker` expose the URL risk check.
+//!
+//! This crate is a composition root. It names each adapter crate once: [`QR`] is the one reference to the
+//! QR adapters (`rusty_qr_codec`), and [`WasmUrlRiskChecker::new`] the one reference to the model adapter
+//! (`rusty_qr_risk_model`). The model's files arrive as named bytes, so a different adapter changes that
+//! one line.
+
+use std::sync::LazyLock;
 
 use rusty_qr_core::risk::{ModelFiles, RiskChecker, RiskVerdict};
-use rusty_qr_core::{decoder, encoder};
+use rusty_qr_core::QrCodec;
 use wasm_bindgen::prelude::*;
+
+/// The QR codec every export uses, built on first use and shared.
+static QR: LazyLock<QrCodec> = LazyLock::new(rusty_qr_codec::qr_codec);
 
 /// Generates a QR code PNG for `content`, `size` pixels wide and high.
 ///
@@ -20,7 +28,7 @@ use wasm_bindgen::prelude::*;
 /// long, the size is out of range, or encoding fails.
 #[wasm_bindgen(js_name = generatePng)]
 pub fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, JsError> {
-    encoder::generate_png(content, size).map_err(JsError::from)
+    QR.generate_png(content, size).map_err(JsError::from)
 }
 
 /// Decodes the QR code in an encoded image (PNG or JPEG) and returns its content.
@@ -31,7 +39,7 @@ pub fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, JsError> {
 /// image or hold no readable QR code.
 #[wasm_bindgen(js_name = decodeImage)]
 pub fn decode_image(bytes: &[u8]) -> Result<String, JsError> {
-    decoder::decode(bytes).map(|scan| scan.content).map_err(JsError::from)
+    QR.decode(bytes).map(|scan| scan.content).map_err(JsError::from)
 }
 
 /// Returns the version of the Rust core library.

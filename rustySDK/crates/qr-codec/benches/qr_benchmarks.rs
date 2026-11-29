@@ -1,4 +1,4 @@
-//! Performance benchmarks for rusty-qr-core.
+//! Performance benchmarks for QR generation and scanning, through the adapters the apps use.
 //!
 //! Validates PRD performance targets:
 //! - QR generation (256px): < 10ms
@@ -7,11 +7,14 @@
 //! - QR scanning (1080p image): < 100ms
 
 use std::error::Error;
+use std::sync::LazyLock;
 
 use criterion::Criterion;
-use rusty_qr_core::decoder;
-use rusty_qr_core::encoder;
 use rusty_qr_core::types::{QrConfig, QrErrorCorrection};
+use rusty_qr_core::QrCodec;
+
+/// The codec the FFI and wasm crates use.
+static QR: LazyLock<QrCodec> = LazyLock::new(rusty_qr_codec::qr_codec);
 
 type BenchResult = Result<(), Box<dyn Error>>;
 
@@ -21,31 +24,31 @@ const URL: &str = "https://example.com";
 /// before timing; the timed closure returns the `Result`, which criterion
 /// passes through `black_box` so the work is not optimised away.
 fn bench_generate(c: &mut Criterion, name: &str, size: u32) -> BenchResult {
-    encoder::generate_png(URL, size)?;
+    QR.generate_png(URL, size)?;
     c.bench_function(name, |b| {
-        b.iter(|| encoder::generate_png(URL, size));
+        b.iter(|| QR.generate_png(URL, size));
     });
     Ok(())
 }
 
 fn bench_decode(c: &mut Criterion, name: &str, size: u32) -> BenchResult {
-    let png = encoder::generate_png(URL, size)?;
-    let _ = decoder::decode(&png)?;
+    let png = QR.generate_png(URL, size)?;
+    let _ = QR.decode(&png)?;
     c.bench_function(name, |b| {
-        b.iter(|| decoder::decode(&png));
+        b.iter(|| QR.decode(&png));
     });
     Ok(())
 }
 
 fn bench_decode_from_raw_256(c: &mut Criterion) -> BenchResult {
-    let png = encoder::generate_png(URL, 256)?;
+    let png = QR.generate_png(URL, 256)?;
     let img = image::load_from_memory(&png)?;
     let luma = img.to_luma8();
     let (w, h) = (luma.width(), luma.height());
     let pixels = luma.into_raw();
-    let _ = decoder::decode_from_raw(&pixels, w, h)?;
+    let _ = QR.decode_from_raw(&pixels, w, h)?;
     c.bench_function("decode_from_raw_256px", |b| {
-        b.iter(|| decoder::decode_from_raw(&pixels, w, h));
+        b.iter(|| QR.decode_from_raw(&pixels, w, h));
     });
     Ok(())
 }
@@ -62,29 +65,29 @@ fn bench_generate_with_config_all_ecl(c: &mut Criterion) -> BenchResult {
             size: 256,
             error_correction: ecl,
         };
-        encoder::generate_with_config(URL, make_config())?;
+        QR.generate_with_config(URL, make_config())?;
         c.bench_function(&format!("generate_with_config_{name}_256px"), |b| {
-            b.iter(|| encoder::generate_with_config(URL, make_config()));
+            b.iter(|| QR.generate_with_config(URL, make_config()));
         });
     }
     Ok(())
 }
 
 fn bench_round_trip_256(c: &mut Criterion) -> BenchResult {
-    let _ = decoder::decode(&encoder::generate_png(URL, 256)?)?;
+    let _ = QR.decode(&QR.generate_png(URL, 256)?)?;
     c.bench_function("round_trip_256px", |b| {
-        b.iter(|| encoder::generate_png(URL, 256).and_then(|png| decoder::decode(&png)));
+        b.iter(|| QR.generate_png(URL, 256).and_then(|png| QR.decode(&png)));
     });
     Ok(())
 }
 
 /// Benchmarks `content_fits` on `content`; the verdict is checked once before timing.
 fn bench_content_fits(c: &mut Criterion, name: &str, content: &str, expected: bool) -> BenchResult {
-    if encoder::content_fits(content)? != expected {
+    if QR.content_fits(content)? != expected {
         return Err(format!("{name}: unexpected verdict").into());
     }
     c.bench_function(name, |b| {
-        b.iter(|| encoder::content_fits(content));
+        b.iter(|| QR.content_fits(content));
     });
     Ok(())
 }

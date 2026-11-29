@@ -24,6 +24,11 @@ expression = "MIT"
 license-files = []
 
 [[licenses.clarify]]
+name = "rusty-qr-codec"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
 name = "rusty-qr-ffi"
 expression = "MIT"
 license-files = []

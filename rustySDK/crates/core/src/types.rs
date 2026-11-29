@@ -21,33 +21,9 @@ pub enum QrErrorCorrection {
     High,
 }
 
-impl QrErrorCorrection {
-    /// Converts this error correction level to the `qrcode` crate's `EcLevel`.
-    pub(crate) fn to_ec_level(self) -> qrcode::EcLevel {
-        match self {
-            Self::Low => qrcode::EcLevel::L,
-            Self::Medium => qrcode::EcLevel::M,
-            Self::Quartile => qrcode::EcLevel::Q,
-            Self::High => qrcode::EcLevel::H,
-        }
-    }
-}
-
 /// Configuration for QR code generation with custom options.
 ///
-/// # Example
-///
-/// ```rust
-/// use rusty_qr_core::types::{QrConfig, QrErrorCorrection};
-/// use rusty_qr_core::encoder;
-///
-/// let config = QrConfig {
-///     size: 512,
-///     error_correction: QrErrorCorrection::High,
-/// };
-/// let png = encoder::generate_with_config("hello", config)?;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
+/// Passed to [`crate::QrCodec::generate_with_config`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct QrConfig {

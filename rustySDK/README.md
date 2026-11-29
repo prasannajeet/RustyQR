@@ -137,27 +137,40 @@ rustySDK/
 ├── BENCHMARKS.md              # Performance measurements vs targets
 │
 ├── crates/
-│   ├── core/                  # ALL business logic lives here
-│   │   ├── Cargo.toml         # Dependencies: qrcode, image, rqrr, thiserror
+│   ├── core/                  # The domain: every QR rule, the risk check, and the ports
+│   │   ├── Cargo.toml         # Dependencies: thiserror only
 │   │   ├── src/
 │   │   │   ├── lib.rs         # Public API: re-exports modules
-│   │   │   ├── encoder/       # QR generation (text -> PNG bytes)
-│   │   │   │   ├── mod.rs     # Validation, generate_*, content_fits, rendering
-│   │   │   │   └── segment.rs # Capacity decision: segmentation and version search
-│   │   │   ├── decoder.rs     # QR scanning (image bytes -> text)
+│   │   │   ├── codec.rs       # QrCodec: generate, content_fits, decode, over the three QR ports
+│   │   │   ├── encoder.rs     # Validation and drawing (whole pixels per module, quiet zone)
+│   │   │   ├── decoder.rs     # Input checks for images and raw frames
+│   │   │   ├── symbol.rs      # QrMatrix, and the SymbolEncoder and SymbolReader ports
+│   │   │   ├── luma.rs        # LumaImage, LumaFrame, and the ImageCodec port
+│   │   │   ├── risk/          # URL risk check: domain types, the model port, RiskChecker
 │   │   │   ├── types.rs       # Shared types: QrConfig, ScanResult, QrErrorCorrection
 │   │   │   └── error.rs       # QrError enum (5 variants)
-│   │   ├── tests/             # Integration tests
+│   │   └── tests/risk.rs      # Risk check against fake models
+│   │
+│   ├── qr-codec/              # The adapters for the QR ports: the only crate that imports qrcode, rqrr, image
+│   │   ├── src/
+│   │   │   ├── lib.rs         # qr_codec(): a QrCodec over the three adapters
+│   │   │   ├── encoder.rs     # KanjiFreeEncoder (qrcode)
+│   │   │   ├── segment.rs     # Capacity decision: segmentation and version search
+│   │   │   ├── reader.rs      # GridReader (rqrr)
+│   │   │   └── image_codec.rs # PngJpegCodec (image)
+│   │   ├── tests/             # Integration tests through the real adapters
+│   │   │   ├── generation.rs  # PNG output, sizes, drawn geometry
+│   │   │   ├── decoding.rs    # Images, raw frames, the image decoder's limits
 │   │   │   ├── round_trip.rs  # Encode -> decode preserves content
 │   │   │   ├── capacity.rs    # Capacity boundaries per mode and level; content_fits vs generation
 │   │   │   ├── determinism.rs # Same input -> identical output
-│   │   │   ├── thread_safety.rs # Concurrent access from multiple threads
+│   │   │   ├── thread_safety.rs # One shared codec used from many threads
 │   │   │   └── jpeg_decode.rs # JPEG decode path validation
 │   │   └── benches/
 │   │       └── qr_benchmarks.rs # Performance benchmarks (Criterion)
 │   │
 │   └── ffi/                   # THIN wrapper — zero business logic
-│       ├── Cargo.toml         # Dependencies: rusty-qr-core, uniffi, thiserror
+│       ├── Cargo.toml         # Dependencies: rusty-qr-core, rusty-qr-codec, rusty-qr-risk-model, uniffi, thiserror
 │       └── src/
 │           └── lib.rs         # UniFFI exports + wrapper types + From/Into conversions
 ```
@@ -165,9 +178,10 @@ rustySDK/
 The workspace has no binding-generator crate. The Gradle module `:rustyqr-bindings` builds and
 runs the generator (see [Generate Bindings](#generate-bindings)).
 
-### Why Two Crates?
+### Why Several Crates?
 
-The workspace contains two crates with a strict, layered dependency chain:
+Core holds the rules and the ports. Each library sits in an adapter crate that implements a port, and the
+FFI crate wires them together:
 
 ```mermaid
 graph TD
@@ -179,11 +193,15 @@ graph TD
         RISK[lib.rs<br/>Risk model adapter]
     end
 
+    subgraph "rusty-qr-codec (library)"
+        CODEC[lib.rs<br/>QR and image adapters]
+    end
+
     subgraph "rusty-qr-core (library)"
-        CORE[lib.rs<br/>Pure Rust business logic]
+        CORE[lib.rs<br/>Rules and ports]
         RSK[risk/]
-        ENC[encoder/]
-        DEC[decoder.rs]
+        QRC[codec.rs, encoder.rs,<br/>decoder.rs]
+        PORTS[symbol.rs, luma.rs]
         TYP[types.rs]
         ERR[error.rs]
     end
@@ -193,26 +211,24 @@ graph TD
         QRCODE[qrcode]
         RQRR[rqrr]
         IMG[image]
-        THISERR[thiserror]
         CANDLE[candle]
         TOK[tokenizers]
     end
 
     FFI -->|"path dep: rusty-qr-core"| CORE
     FFI --> UNIFFI
-    FFI --> THISERR
     FFI -->|"path dep: rusty-qr-risk-model"| RISK
+    FFI -->|"path dep: rusty-qr-codec"| CODEC
     RISK -->|"implements the risk port"| CORE
     RISK --> CANDLE
     RISK --> TOK
+    CODEC -->|"implements the QR ports"| CORE
+    CODEC --> QRCODE
+    CODEC --> RQRR
+    CODEC --> IMG
 
-    CORE --> QRCODE
-    CORE --> RQRR
-    CORE --> IMG
-    CORE --> THISERR
-
-    CORE --> ENC
-    CORE --> DEC
+    CORE --> QRC
+    CORE --> PORTS
     CORE --> TYP
     CORE --> ERR
     CORE --> RSK
@@ -232,18 +248,22 @@ code that lists `rusty-qr-core` as a dependency can call it directly:
 
 ```rust
 // core/src/lib.rs
-pub mod encoder;
-pub mod decoder;
+pub mod codec;
+pub mod luma;
+pub mod symbol;
+pub mod risk;
 pub mod types;
 pub mod error;
 
-pub use error::QrError;
-pub use types::{QrConfig, QrErrorCorrection, ScanResult};
+pub use codec::QrCodec;
+pub use luma::{ImageCodec, LumaFrame, LumaImage, MAX_DECODE_DIMENSION};
+pub use symbol::{QrMatrix, SymbolEncoder, SymbolReader};
 ```
 
-`core` depends only on pure Rust crates (`qrcode`, `rqrr`, `image`, `thiserror`). It has **zero
-knowledge of UniFFI, Kotlin, or Swift** — you can compile and test it on any platform (Linux, macOS,
-Windows, even WASM).
+`core` depends on `thiserror` alone. It has **zero knowledge of UniFFI, Kotlin, Swift, or any QR,
+image or ML library**. Its tests use fake adapters, so you can compile and test it on any platform
+(Linux, macOS, Windows, even WASM). `rusty-qr-codec` implements its QR ports with `qrcode`, `rqrr` and
+`image`, and `rusty_qr_codec::qr_codec()` returns a ready `QrCodec`.
 
 **2. `ffi` (lib.rs) — the translator, bridges core to mobile platforms**
 
@@ -252,9 +272,11 @@ Windows, even WASM).
 ```toml
 [dependencies]
 rusty-qr-core = { path = "../core" }
+rusty-qr-codec = { path = "../qr-codec" }
 ```
 
-Cargo resolves this at build time within the workspace. `ffi/src/lib.rs` then does three things:
+Cargo resolves this at build time within the workspace. The FFI crate is the composition root: it builds
+one shared `QrCodec` from the adapters (`static QR: LazyLock<QrCodec> = LazyLock::new(rusty_qr_codec::qr_codec)`). `ffi/src/lib.rs` then does three things:
 
 1. **Mirrors core types** with UniFFI annotations (`FfiScanResult`, `FfiQrError`, etc.)
 2. **Implements `From` conversions** from core types to FFI types
@@ -263,11 +285,11 @@ Cargo resolves this at build time within the workspace. `ffi/src/lib.rs` then do
 ```rust
 #[uniffi::export]
 fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, FfiQrError> {
-    rusty_qr_core::encoder::generate_png(content, size).map_err(FfiQrError::from)
+    QR.generate_png(content, size).map_err(FfiQrError::from)
 }
 ```
 
-The call chain: Kotlin → generated binding → `ffi::generate_png` → `rusty_qr_core::encoder::generate_png`.
+The call chain: Kotlin → generated binding → `ffi::generate_png` → `QrCodec::generate_png` → the adapters.
 Data flows in as FFI wrapper types, gets converted to core types via `From`/`.into()`, processed by
 core, then results are converted back to FFI types for the return trip.
 
@@ -348,7 +370,7 @@ associated values:
 ```rust
 pub enum QrError {
     InvalidInput { reason: String },     // caller's fault
-    EncodingFailed { reason: String },   // internal qrcode error, not capacity
+    EncodingFailed { reason: String },   // the symbol encoder failed, not on capacity
     DecodingFailed { reason: String },   // no QR code found
     ImageError { reason: String },       // PNG/JPEG processing error
     ContentTooLong { reason: String },   // exceeds the largest QR code (declared last)
@@ -432,12 +454,12 @@ Rust.
 ### Workspaces
 
 A **workspace** is a collection of related crates (packages) that share a single `Cargo.lock` and
-build output directory. Our workspace has two members:
+build output directory. Our workspace members:
 
 ```toml
 # rustySDK/Cargo.toml
 [workspace]
-members = ["crates/core", "crates/ffi"]
+members = ["crates/core", "crates/ffi", "crates/qr-codec", "crates/risk-model", "crates/wasm", "patches/paste"]
 resolver = "2"
 ```
 
@@ -471,18 +493,17 @@ crate-type = ["cdylib", "staticlib"]
 sequenceDiagram
     participant App as Mobile App
     participant FFI as FFI Layer (ffi/lib.rs)
-    participant Enc as Encoder (core/encoder/)
-    participant QR as qrcode crate
-    participant Img as image crate
+    participant Enc as QrCodec (core)
+    participant QR as SymbolEncoder (qrcode)
+    participant Img as ImageCodec (image)
     App ->> FFI: generate_png("Hello", 256)
     FFI ->> Enc: generate_png("Hello", 256)
     Enc ->> Enc: validate_generate_inputs()
     Note over Enc: Empty content? Size out of range?<br/>Fail fast before expensive work
-    Enc ->> QR: QrCode::new("Hello")
-    QR -->> Enc: QR data matrix
-    Enc ->> Img: render to grayscale image
-    Enc ->> Img: centre on a white 256x256 canvas<br/>(whole pixels per module)
-    Enc ->> Img: PngEncoder::write_image()
+    Enc ->> QR: encode(bytes, level M)
+    QR -->> Enc: QrMatrix
+    Enc ->> Enc: draw on a white 256x256 canvas<br/>(whole pixels per module, centred)
+    Enc ->> Img: encode_png(LumaImage)
     Img -->> Enc: PNG bytes (Vec u8)
     Enc -->> FFI: Ok(png_bytes)
     FFI -->> App: PNG bytes (ByteArray)
@@ -494,19 +515,16 @@ sequenceDiagram
 sequenceDiagram
     participant App as Web demo
     participant FFI as wasm layer
-    participant Dec as Decoder (core/decoder.rs)
-    participant Img as image crate
-    participant RQ as rqrr crate
+    participant Dec as QrCodec (core)
+    participant Img as ImageCodec (image)
+    participant RQ as SymbolReader (rqrr)
     App ->> FFI: decodeImage(jpeg_bytes)
     FFI ->> Dec: decode(&jpeg_bytes)
     Dec ->> Dec: Validate non-empty
-    Dec ->> Img: load_from_memory(bytes)
-    Img -->> Dec: DynamicImage
-    Dec ->> Dec: Convert to grayscale (Luma8)
-    Dec ->> RQ: PreparedImage::prepare_from_greyscale()
-    Dec ->> RQ: detect_grids()
-    RQ -->> Dec: QR grid locations
-    Dec ->> RQ: grids[0].decode()
+    Dec ->> Img: decode_luma(bytes), with size limits
+    Img -->> Dec: LumaImage
+    Dec ->> RQ: read(frame)
+    Note over RQ: detect grids, decode the first
     RQ -->> Dec: decoded text
     Dec -->> FFI: Ok(ScanResult { content })
     FFI -->> App: decoded text
@@ -521,23 +539,23 @@ sequenceDiagram
     participant Cam as Camera (CameraX / AVFoundation)
     participant App as Mobile App
     participant FFI as FFI Layer
-    participant Dec as Decoder
-    participant RQ as rqrr crate
+    participant Dec as QrCodec (core)
+    participant RQ as SymbolReader (rqrr)
     Cam ->> App: Y-plane (grayscale bytes)
     Note over Cam, App: Android: ImageProxy.planes[0]<br/>iOS: CVPixelBuffer Y-plane
     App ->> FFI: decode_qr_from_raw(pixels, 640, 480)
     FFI ->> Dec: decode_from_raw(&pixels, 640, 480)
-    Dec ->> Dec: Validate dimensions, buffer size
-    Dec ->> RQ: prepare_from_greyscale(640, 480, pixels)
-    Note over Dec, RQ: No image decoding needed —<br/>raw pixels go directly to QR scanner
+    Dec ->> Dec: LumaFrame::new checks dimensions, buffer size
+    Dec ->> RQ: read(frame), borrowing the pixels
+    Note over Dec, RQ: No image decoding and no copy —<br/>raw pixels go directly to QR scanner
     RQ -->> Dec: decoded text (or error)
     Dec -->> FFI: Ok(FfiScanResult) or Err(FfiQrError)
     FFI -->> App: Result
 ```
 
 The key optimisation: `decode_qr_from_raw` skips the image decode step entirely. Camera APIs provide
-raw grayscale pixels, and `rqrr` accepts raw grayscale pixels — no PNG/JPEG encoding/decoding in
-between.
+raw grayscale pixels, and the reader takes them as a borrowed `LumaFrame` — no PNG/JPEG
+encoding/decoding and no copy in between.
 
 ### End-to-End Architecture
 
@@ -554,12 +572,9 @@ graph TB
     end
 
     subgraph "Rust SDK"
-        FFI[ffi crate<br/>Thin wrappers only]
-        Core[core crate<br/>All business logic]
-        Enc[encoder/]
-        Dec[decoder.rs]
-        Err[error.rs]
-        Typ[types.rs]
+        FFI[ffi crate<br/>Thin wrappers, composition root]
+        Core[core crate<br/>Rules and ports]
+        Codec[qr-codec crate<br/>qrcode, rqrr, image]
     end
 
     UI --> VM
@@ -567,10 +582,8 @@ graph TB
     Bridge --> KT
     KT --> FFI
     FFI --> Core
-    Core --> Enc
-    Core --> Dec
-    Core --> Err
-    Core --> Typ
+    FFI --> Codec
+    Codec -->|"implements the ports"| Core
 ```
 
 </details>
@@ -677,12 +690,12 @@ Every export takes plain values in (`&str`, `&[u8]`, `u32`), so the `From` conve
 
 ### One-Liner Delegation
 
-Every FFI function is a single line that calls into core:
+Every FFI function is a single line that calls into core, through the shared `QrCodec`:
 
 ```rust
 #[uniffi::export]
 fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, FfiQrError> {
-    rusty_qr_core::encoder::generate_png(content, size).map_err(FfiQrError::from)
+    QR.generate_png(content, size).map_err(FfiQrError::from)
 }
 ```
 
@@ -721,7 +734,7 @@ unhandled exception — it would crash the mobile app. Every error is caught and
 | Variant          | When it occurs                                          | Caller action                              |
 |------------------|---------------------------------------------------------|--------------------------------------------|
 | `InvalidInput`   | Empty content, size = 0, size > 4096, size too small for one pixel per module (29 to 185 px), empty image bytes | Fix the input — never retry                |
-| `EncodingFailed` | Internal `qrcode` error; not expected for text input    | Report as a bug                            |
+| `EncodingFailed` | The symbol encoder failed; not expected for text input   | Report as a bug                            |
 | `DecodingFailed` | No QR code found in image                               | Expected — not all images contain QR codes |
 | `ImageError`     | PNG/JPEG parsing failed, image encoding error, or the image to decode is over the decoder limits (16384 px per side, 256 MiB to decode; a 108 MP photo or a very wide panorama is refused) | Check the image format                     |
 | `ContentTooLong` | Content exceeds the largest QR code at the chosen level | Shorten the text or lower the EC level; `content_fits` reports whether it fits |
@@ -749,7 +762,7 @@ fn validate_generate_inputs(content: &str, size: u32) -> Result<(), QrError> {
 </details>
 
 <details>
-<summary><b>Testing</b> — 80 tests across four tiers (unit, integration, FFI, doctests), 5 browser tests, plus benches</summary>
+<summary><b>Testing</b> — 102 tests across core, the adapters and the FFI, 7 browser tests, plus benches</summary>
 
 <br/>
 
@@ -757,11 +770,14 @@ fn validate_generate_inputs(content: &str, size: u32) -> Result<(), QrError> {
 
 | Tier              | Location                | Count | What it validates                              |
 |-------------------|-------------------------|-------|------------------------------------------------|
-| Unit tests        | `crates/core/src/`      | 40    | Individual functions in isolation              |
-| Integration tests | `crates/core/tests/`    | 22    | Cross-module behaviour, round-trips, capacity boundaries (capacity 10, determinism 2, JPEG 1, round trip 6, thread safety 3) |
-| FFI tests         | `crates/ffi/src/lib.rs` | 16    | Type conversion, delegation, error propagation |
-| Doctests          | `crates/core/src/*.rs`  | 2     | Examples in the documentation compile and run  |
-| Browser tests (`wasm-pack`) | `crates/wasm/tests/` | 5 | The wasm exports in headless Chrome; `cargo test` does not count or run these |
+| Core unit tests   | `crates/core/src/`      | 17    | Input rules, drawing and the ports' domain types, against fake adapters |
+| Core integration  | `crates/core/tests/`    | 12    | The risk check against fake models             |
+| Adapter unit tests | `crates/qr-codec/src/` | 12    | Segmentation and capacity, every version round trip |
+| Adapter integration | `crates/qr-codec/tests/` | 35 | Through the real libraries: generation 6, decoding 8, capacity 10, round trip 5, determinism 2, thread safety 3, JPEG 1 |
+| Risk model tests  | `crates/risk-model/tests/` | 9  | The BERT adapter against a NumPy reference     |
+| FFI tests         | `crates/ffi/src/lib.rs` | 15    | Type conversion, delegation, error propagation |
+| Doctests          | `crates/core`, `crates/qr-codec` | 2 | Examples in the documentation compile and run |
+| Browser tests (`wasm-pack`) | `crates/wasm/tests/` | 7 | The wasm exports in headless Chrome; `cargo test` does not count or run these |
 | Benchmarks        | `crates/core/benches/`  | 19    | Performance against PRD targets (not tests; run with `cargo bench`) |
 
 The counts are from `cd rustySDK && cargo test --workspace` (40 + 10 + 2 + 1 + 6 + 3 + 16 + 2 = 80); the 5 browser tests run with `wasm-pack test --headless --chrome crates/wasm`.
@@ -842,6 +858,7 @@ cargo test --workspace
 
 # Run tests for a specific crate
 cargo test -p rusty-qr-core
+cargo test -p rusty-qr-codec
 cargo test -p rusty-qr-ffi
 
 # Run a specific test by name
@@ -868,13 +885,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ```bash
 # Run all benchmarks (takes ~2 minutes)
-cargo bench -p rusty-qr-core
+cargo bench -p rusty-qr-codec
 
 # Run a specific benchmark
-cargo bench -p rusty-qr-core -- generate_png_256px
+cargo bench -p rusty-qr-codec -- generate_png_256px
 
 # Quick benchmark run (fewer samples, faster)
-cargo bench -p rusty-qr-core -- --quick
+cargo bench -p rusty-qr-codec -- --quick
 ```
 
 Benchmark results are saved to `target/criterion/` with HTML reports you can open in a browser.
