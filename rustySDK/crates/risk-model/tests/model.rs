@@ -1,11 +1,13 @@
-//! Tests for the Candle adapter, run against a tiny random-weight BERT.
+//! Tests for the risk model adapter, run against a tiny random-weight BERT.
 //!
 //! The fixture and its expected scores come from `ml/quishing/make_test_fixture.py`, which computes
 //! the scores with an independent `NumPy` implementation of the same model. Agreement here means Candle
 //! loads every layer, the pooler and the classifier the way the Hugging Face layout defines them.
 
-use rusty_qr_core::risk::{RiskError, RiskVerdict, UrlRiskModel};
-use rusty_qr_risk_candle::{CandleBertModel, UrlRiskChecker, MAX_TOKENS};
+use rusty_qr_core::risk::{ModelFiles, RiskError, RiskVerdict, UrlRiskModel};
+use rusty_qr_risk_model::{
+    load, risk_checker, BertUrlRiskModel, CONFIG_FILE, MAX_TOKENS, TOKENIZER_FILE, WEIGHTS_FILE,
+};
 use serde::Deserialize;
 
 const WEIGHTS: &[u8] = include_bytes!("fixtures/tiny-bert/model.safetensors");
@@ -29,8 +31,17 @@ struct Expected {
     phishing_probability: f32,
 }
 
-fn model() -> Result<CandleBertModel, RiskError> {
-    CandleBertModel::from_bytes(WEIGHTS.to_vec(), TOKENIZER, CONFIG)
+/// The three model files under the names the adapter looks for.
+fn files(weights: &[u8], tokenizer: &[u8], config: &[u8]) -> ModelFiles {
+    ModelFiles::new([
+        (WEIGHTS_FILE.to_owned(), weights.to_vec()),
+        (TOKENIZER_FILE.to_owned(), tokenizer.to_vec()),
+        (CONFIG_FILE.to_owned(), config.to_vec()),
+    ])
+}
+
+fn model() -> Result<BertUrlRiskModel, RiskError> {
+    load(files(WEIGHTS, TOKENIZER, CONFIG))
 }
 
 fn expected() -> Result<Vec<Expected>, serde_json::Error> {
@@ -101,7 +112,7 @@ fn the_phishing_label_decides_which_probability_is_the_score() -> Result<(), Box
         CONFIG,
         "the fixture config changed shape; update this test"
     );
-    let swapped_model = CandleBertModel::from_bytes(WEIGHTS.to_vec(), TOKENIZER, swapped.as_bytes())?;
+    let swapped_model = load(files(WEIGHTS, TOKENIZER, swapped.as_bytes()))?;
     let model = model()?;
     let url = "https://example.com";
     let sum = model.score(url)?.value() + swapped_model.score(url)?.value();
@@ -129,7 +140,7 @@ fn checker_applies_the_threshold() -> Result<(), Box<dyn std::error::Error>> {
         "fixture moved"
     );
 
-    let checker = UrlRiskChecker::new(WEIGHTS.to_vec(), TOKENIZER, CONFIG, threshold)?;
+    let checker = risk_checker(files(WEIGHTS, TOKENIZER, CONFIG), threshold)?;
     assert!(matches!(checker.assess(&above.url)?, RiskVerdict::Suspicious { .. }));
     assert_eq!(checker.assess(&below.url)?, RiskVerdict::NoWarning);
     Ok(())
@@ -139,26 +150,20 @@ fn checker_applies_the_threshold() -> Result<(), Box<dyn std::error::Error>> {
 fn bad_files_are_errors_not_panics() {
     let no_label = String::from_utf8_lossy(CONFIG).replace("phishing", "fraud");
     let label_out_of_range = String::from_utf8_lossy(CONFIG).replace("\"1\": \"phishing\"", "\"5\": \"phishing\"");
-    let cases: [(&str, Result<CandleBertModel, RiskError>); 5] = [
+    let cases: [(&str, Result<BertUrlRiskModel, RiskError>); 5] = [
         (
             "config without a phishing label",
-            CandleBertModel::from_bytes(WEIGHTS.to_vec(), TOKENIZER, no_label.as_bytes()),
+            load(files(WEIGHTS, TOKENIZER, no_label.as_bytes())),
         ),
         (
             "config whose phishing label points past the classifier",
-            CandleBertModel::from_bytes(WEIGHTS.to_vec(), TOKENIZER, label_out_of_range.as_bytes()),
+            load(files(WEIGHTS, TOKENIZER, label_out_of_range.as_bytes())),
         ),
-        (
-            "config that is not JSON",
-            CandleBertModel::from_bytes(WEIGHTS.to_vec(), TOKENIZER, b"not json"),
-        ),
-        (
-            "tokenizer that is not JSON",
-            CandleBertModel::from_bytes(WEIGHTS.to_vec(), b"not json", CONFIG),
-        ),
+        ("config that is not JSON", load(files(WEIGHTS, TOKENIZER, b"not json"))),
+        ("tokenizer that is not JSON", load(files(WEIGHTS, b"not json", CONFIG))),
         (
             "weights that are not safetensors",
-            CandleBertModel::from_bytes(b"not weights".to_vec(), TOKENIZER, CONFIG),
+            load(files(b"not weights", TOKENIZER, CONFIG)),
         ),
     ];
     for (name, result) in cases {
@@ -173,9 +178,21 @@ fn bad_files_are_errors_not_panics() {
 
 #[test]
 fn checker_rejects_a_threshold_out_of_range() {
-    let result = UrlRiskChecker::new(WEIGHTS.to_vec(), TOKENIZER, CONFIG, 1.5);
+    let result = risk_checker(files(WEIGHTS, TOKENIZER, CONFIG), 1.5);
     assert!(
         matches!(result, Err(RiskError::InvalidScore { .. })),
+        "got {:?}",
+        result.err()
+    );
+}
+
+#[test]
+fn a_missing_file_is_named_in_the_error() {
+    let mut incomplete = files(WEIGHTS, TOKENIZER, CONFIG);
+    let _ = incomplete.take(TOKENIZER_FILE);
+    let result = load(incomplete);
+    assert!(
+        matches!(&result, Err(RiskError::InvalidInput { reason }) if reason.contains(TOKENIZER_FILE)),
         "got {:?}",
         result.err()
     );

@@ -1,28 +1,39 @@
 #![forbid(unsafe_code)]
-//! `rusty-qr-risk-candle` — the Candle adapter for the URL risk check.
+//! `rusty-qr-risk-model` — the URL risk model: the adapter behind the risk domain's port.
 //!
-//! This crate implements the [`UrlRiskModel`] port from `rusty_qr_core::risk` with a BERT sequence
-//! classifier run by [Candle](https://github.com/huggingface/candle) on the CPU, and the Hugging Face
-//! `tokenizers` crate. It is the only crate in the workspace that imports either library, so swapping
-//! the runtime touches this crate and nothing else.
+//! This crate implements the [`UrlRiskModel`] port from `rusty_qr_core::risk` with a fine-tuned BERT
+//! sequence classifier. It runs on the CPU through [Candle](https://github.com/huggingface/candle) and
+//! tokenizes with the Hugging Face `tokenizers` crate. It is the only crate in the workspace that
+//! imports either library or knows the model's file format.
 //!
-//! The model is loaded from bytes (`model.safetensors`, `tokenizer.json`, `config.json`), so it needs
-//! no filesystem and runs the same way on Android, iOS and in the browser. The rules (input limits,
-//! the threshold) stay in the core's risk domain; this crate only turns a URL into a score.
+//! The rest of the workspace sees only domain types. [`risk_checker`] takes the model's files as
+//! [`ModelFiles`] and returns the core's [`RiskChecker`], so the FFI and wasm exports name this crate
+//! once, at the line that builds the checker. A model in another format or on another runtime is a new
+//! adapter crate with the same function, and that line is the only other change.
 //!
-//! [`UrlRiskChecker`] is the one entry point the FFI and wasm crates use: it loads the model and wires
-//! it to a [`RiskPolicy`], so each export stays one expression.
+//! The model is read from bytes ([`WEIGHTS_FILE`], [`TOKENIZER_FILE`], [`CONFIG_FILE`]), so it needs no
+//! filesystem and runs the same way on Android, iOS and in the browser. The rules (input limits, the
+//! threshold) stay in the core's risk domain; this crate only turns a URL into a score.
 
 use candle_core::{DType, Device, IndexOp, Tensor};
 use candle_nn::{Linear, Module, VarBuilder};
 use candle_transformers::models::bert::{BertModel, Config};
-use rusty_qr_core::risk::{self, RiskError, RiskPolicy, RiskScore, RiskVerdict, UrlRiskModel};
+use rusty_qr_core::risk::{ModelFiles, RiskChecker, RiskError, RiskPolicy, RiskScore, UrlRiskModel};
 use serde::Deserialize;
 use tokenizers::{Tokenizer, TruncationParams};
 
 /// The most tokens one URL becomes, including the `[CLS]` and `[SEP]` markers. Longer URLs are
 /// truncated by the tokenizer; scoring cost grows with this number.
 pub const MAX_TOKENS: usize = 128;
+
+/// The model weights, in safetensors format, laid out as a Hugging Face `BertForSequenceClassification`.
+pub const WEIGHTS_FILE: &str = "model.safetensors";
+
+/// The Hugging Face tokenizer definition.
+pub const TOKENIZER_FILE: &str = "tokenizer.json";
+
+/// The Hugging Face model config: the BERT shape and the `id2label` map.
+pub const CONFIG_FILE: &str = "config.json";
 
 /// The label in `config.json`'s `id2label` that the model's phishing probability is read from.
 const PHISHING_LABEL: &str = "phishing";
@@ -33,8 +44,36 @@ struct LabelConfig {
     id2label: std::collections::HashMap<String, String>,
 }
 
-/// A BERT sequence classifier that scores URLs, run by Candle on the CPU.
-pub struct CandleBertModel {
+/// The risk check, loaded from `files` and judged against `threshold`.
+///
+/// This is the one function the FFI and wasm exports call: it validates the threshold, loads the model
+/// and wires both into the core's [`RiskChecker`].
+///
+/// # Errors
+///
+/// Returns [`RiskError::InvalidScore`] if `threshold` is not in `0.0..=1.0`, and any error [`load`]
+/// returns.
+pub fn risk_checker(files: ModelFiles, threshold: f32) -> Result<RiskChecker, RiskError> {
+    let policy = RiskPolicy::new(threshold)?;
+    Ok(RiskChecker::new(Box::new(load(files)?), policy))
+}
+
+/// Loads the model from its three files.
+///
+/// # Errors
+///
+/// Returns [`RiskError::InvalidInput`] if a file is missing, if `config.json` or `tokenizer.json`
+/// cannot be parsed, or if the config has no `phishing` label, and [`RiskError::ModelFailed`] if the
+/// weights do not match the config.
+pub fn load(mut files: ModelFiles) -> Result<BertUrlRiskModel, RiskError> {
+    let weights = files.take(WEIGHTS_FILE)?;
+    let tokenizer = files.take(TOKENIZER_FILE)?;
+    let config = files.take(CONFIG_FILE)?;
+    BertUrlRiskModel::from_bytes(weights, &tokenizer, &config)
+}
+
+/// A BERT sequence classifier that scores URLs on the CPU.
+pub struct BertUrlRiskModel {
     bert: BertModel,
     pooler: Linear,
     classifier: Linear,
@@ -42,7 +81,7 @@ pub struct CandleBertModel {
     phishing_index: usize,
 }
 
-impl CandleBertModel {
+impl BertUrlRiskModel {
     /// Loads a model saved in the Hugging Face `BertForSequenceClassification` layout.
     ///
     /// `config_json` must name a `phishing` label in `id2label`; its index is the class whose
@@ -53,7 +92,7 @@ impl CandleBertModel {
     /// Returns [`RiskError::InvalidInput`] if `config_json` or `tokenizer_json` cannot be parsed, or the
     /// config has no `phishing` label, and [`RiskError::ModelFailed`] if the weights do not match the
     /// config.
-    pub fn from_bytes(weights: Vec<u8>, tokenizer_json: &[u8], config_json: &[u8]) -> Result<Self, RiskError> {
+    fn from_bytes(weights: Vec<u8>, tokenizer_json: &[u8], config_json: &[u8]) -> Result<Self, RiskError> {
         let config: Config = serde_json::from_slice(config_json).map_err(|e| invalid_input("config.json", &e))?;
         let labels: LabelConfig = serde_json::from_slice(config_json).map_err(|e| invalid_input("config.json", &e))?;
         let phishing_index = phishing_index(&labels)?;
@@ -110,40 +149,11 @@ impl CandleBertModel {
     }
 }
 
-impl UrlRiskModel for CandleBertModel {
+impl UrlRiskModel for BertUrlRiskModel {
     fn score(&self, url: &str) -> Result<RiskScore, RiskError> {
         let ids = self.token_ids(url)?;
         let probability = self.phishing_probability(&ids).map_err(|e| model_failed(&e))?;
         RiskScore::new(probability)
-    }
-}
-
-/// A loaded model wired to its policy: the risk check, ready to assess URLs.
-pub struct UrlRiskChecker {
-    model: CandleBertModel,
-    policy: RiskPolicy,
-}
-
-impl UrlRiskChecker {
-    /// Loads the model from its three files and sets the threshold from the model's evaluation.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`RiskError::InvalidScore`] if `threshold` is not in `0.0..=1.0`, and any error
-    /// [`CandleBertModel::from_bytes`] returns.
-    pub fn new(weights: Vec<u8>, tokenizer_json: &[u8], config_json: &[u8], threshold: f32) -> Result<Self, RiskError> {
-        let policy = RiskPolicy::new(threshold)?;
-        let model = CandleBertModel::from_bytes(weights, tokenizer_json, config_json)?;
-        Ok(Self { model, policy })
-    }
-
-    /// Assesses one scanned URL.
-    ///
-    /// # Errors
-    ///
-    /// Returns any error [`rusty_qr_core::risk::assess`] returns.
-    pub fn assess(&self, url: &str) -> Result<RiskVerdict, RiskError> {
-        risk::assess(url, &self.model, &self.policy)
     }
 }
 

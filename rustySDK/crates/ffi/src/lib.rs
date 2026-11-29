@@ -21,13 +21,20 @@
 //! | `decode_qr_from_raw`    | `rusty_qr_core::decoder::decode_from_raw` |
 //! | `get_library_version`   | `rusty_qr_core::encoder::get_library_version` |
 //! | `content_fits`          | `rusty_qr_core::encoder::content_fits` |
-//! | `FfiUrlRiskChecker`     | `rusty_qr_risk_candle::UrlRiskChecker` (the URL risk check) |
+//! | `FfiUrlRiskChecker`     | `rusty_qr_core::risk::RiskChecker` (the URL risk check) |
 //!
 //! The risk check has its own error type, [`FfiRiskError`], mirroring
 //! [`rusty_qr_core::risk::RiskError`]. It is a separate bounded context, so QR callers that handle
 //! every [`FfiQrError`] variant are not affected by it.
+//!
+//! [`FfiUrlRiskChecker::new`] is this crate's one reference to the model adapter
+//! (`rusty_qr_risk_model`): it is the composition root. Everything else, the model's files included,
+//! crosses as domain types, so a different model changes that one line and the dependency.
 
+use std::collections::HashMap;
 use std::sync::Arc;
+
+use rusty_qr_core::risk::{ModelFiles, RiskChecker};
 
 uniffi::setup_scaffolding!();
 
@@ -162,27 +169,23 @@ pub enum FfiRiskError {
 /// It holds no mutable state, so one instance can serve concurrent calls.
 #[derive(uniffi::Object)]
 pub struct FfiUrlRiskChecker {
-    inner: rusty_qr_risk_candle::UrlRiskChecker,
+    inner: RiskChecker,
 }
 
 #[uniffi::export]
 impl FfiUrlRiskChecker {
-    /// Loads the model from the bytes of its `model.safetensors`, `tokenizer.json` and `config.json`,
-    /// and flags scores at or above `threshold`, which comes from the model's evaluation.
+    /// Loads the model from its files, keyed by file name, and flags scores at or above `threshold`,
+    /// which comes from the model's evaluation. Pass every file the model download put in place; the
+    /// model decides which ones it needs.
     ///
     /// # Errors
     ///
     /// Returns [`FfiRiskError::InvalidScore`] if `threshold` is not in `0.0..=1.0`,
-    /// [`FfiRiskError::InvalidInput`] if the config or tokenizer cannot be parsed or the config has no
-    /// `phishing` label, and [`FfiRiskError::ModelFailed`] if the weights do not match the config.
+    /// [`FfiRiskError::InvalidInput`] if a file the model needs is missing or cannot be parsed, and
+    /// [`FfiRiskError::ModelFailed`] if the files don't make a working model.
     #[uniffi::constructor]
-    pub fn new(
-        weights: Vec<u8>,
-        tokenizer_json: &[u8],
-        config_json: &[u8],
-        threshold: f32,
-    ) -> Result<Arc<Self>, FfiRiskError> {
-        rusty_qr_risk_candle::UrlRiskChecker::new(weights, tokenizer_json, config_json, threshold)
+    pub fn new(files: HashMap<String, Vec<u8>>, threshold: f32) -> Result<Arc<Self>, FfiRiskError> {
+        rusty_qr_risk_model::risk_checker(ModelFiles::new(files), threshold)
             .map(|inner| Arc::new(Self { inner }))
             .map_err(FfiRiskError::from)
     }
@@ -521,21 +524,25 @@ mod tests {
     // 3. URL risk check
     // -----------------------------------------------------------------------
 
-    const RISK_WEIGHTS: &[u8] = include_bytes!("../../risk-candle/tests/fixtures/tiny-bert/model.safetensors");
-    const RISK_TOKENIZER: &[u8] = include_bytes!("../../risk-candle/tests/fixtures/tiny-bert/tokenizer.json");
-    const RISK_CONFIG: &[u8] = include_bytes!("../../risk-candle/tests/fixtures/tiny-bert/config.json");
+    const RISK_WEIGHTS: &[u8] = include_bytes!("../../risk-model/tests/fixtures/tiny-bert/model.safetensors");
+    const RISK_TOKENIZER: &[u8] = include_bytes!("../../risk-model/tests/fixtures/tiny-bert/tokenizer.json");
+    const RISK_CONFIG: &[u8] = include_bytes!("../../risk-model/tests/fixtures/tiny-bert/config.json");
     /// Between the fixture's scores for `https://example.com` (about 0.121) and 126 "a"s (about 0.066).
     const RISK_THRESHOLD: f32 = 0.1;
 
+    /// The fixture model's files, keyed the way the app passes them.
+    fn risk_files(weights: &[u8]) -> HashMap<String, Vec<u8>> {
+        HashMap::from([
+            (rusty_qr_risk_model::WEIGHTS_FILE.to_owned(), weights.to_vec()),
+            (rusty_qr_risk_model::TOKENIZER_FILE.to_owned(), RISK_TOKENIZER.to_vec()),
+            (rusty_qr_risk_model::CONFIG_FILE.to_owned(), RISK_CONFIG.to_vec()),
+        ])
+    }
+
     #[test]
     fn risk_checker_delegates_to_the_adapter() -> Result<(), Box<dyn std::error::Error>> {
-        let ffi = FfiUrlRiskChecker::new(RISK_WEIGHTS.to_vec(), RISK_TOKENIZER, RISK_CONFIG, RISK_THRESHOLD)?;
-        let core = rusty_qr_risk_candle::UrlRiskChecker::new(
-            RISK_WEIGHTS.to_vec(),
-            RISK_TOKENIZER,
-            RISK_CONFIG,
-            RISK_THRESHOLD,
-        )?;
+        let ffi = FfiUrlRiskChecker::new(risk_files(RISK_WEIGHTS), RISK_THRESHOLD)?;
+        let core = rusty_qr_risk_model::risk_checker(ModelFiles::new(risk_files(RISK_WEIGHTS)), RISK_THRESHOLD)?;
         for url in ["https://example.com", &"a".repeat(126)] {
             assert_eq!(ffi.assess(url)?, FfiRiskVerdict::from(core.assess(url)?), "{url}");
         }
@@ -549,23 +556,29 @@ mod tests {
 
     #[test]
     fn risk_checker_errors_cross_as_risk_errors() {
-        let bad_threshold = FfiUrlRiskChecker::new(RISK_WEIGHTS.to_vec(), RISK_TOKENIZER, RISK_CONFIG, 1.5);
+        let bad_threshold = FfiUrlRiskChecker::new(risk_files(RISK_WEIGHTS), 1.5);
         assert!(
             matches!(bad_threshold, Err(FfiRiskError::InvalidScore { .. })),
             "{:?}",
             bad_threshold.err()
         );
-        let bad_weights = FfiUrlRiskChecker::new(b"not weights".to_vec(), RISK_TOKENIZER, RISK_CONFIG, 0.5);
+        let bad_weights = FfiUrlRiskChecker::new(risk_files(b"not weights"), 0.5);
         assert!(
             matches!(bad_weights, Err(FfiRiskError::ModelFailed { .. })),
             "{:?}",
             bad_weights.err()
         );
+        let no_files = FfiUrlRiskChecker::new(HashMap::new(), 0.5);
+        assert!(
+            matches!(no_files, Err(FfiRiskError::InvalidInput { .. })),
+            "{:?}",
+            no_files.err()
+        );
     }
 
     #[test]
     fn risk_checker_rejects_an_empty_url() -> Result<(), Box<dyn std::error::Error>> {
-        let checker = FfiUrlRiskChecker::new(RISK_WEIGHTS.to_vec(), RISK_TOKENIZER, RISK_CONFIG, RISK_THRESHOLD)?;
+        let checker = FfiUrlRiskChecker::new(risk_files(RISK_WEIGHTS), RISK_THRESHOLD)?;
         let result = checker.assess("  ");
         assert!(
             matches!(result, Err(FfiRiskError::InvalidInput { .. })),

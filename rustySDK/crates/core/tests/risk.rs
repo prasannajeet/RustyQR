@@ -2,7 +2,9 @@
 
 use std::cell::RefCell;
 
-use rusty_qr_core::risk::{assess, RiskError, RiskPolicy, RiskScore, RiskVerdict, UrlRiskModel, MAX_URL_BYTES};
+use rusty_qr_core::risk::{
+    assess, ModelFiles, RiskChecker, RiskError, RiskPolicy, RiskScore, RiskVerdict, UrlRiskModel, MAX_URL_BYTES,
+};
 
 /// A fake model: returns a fixed score and records the URL it was given.
 struct FakeModel {
@@ -157,5 +159,50 @@ fn scores_outside_zero_to_one_are_rejected() {
 fn a_model_returning_an_invalid_score_is_an_error_not_a_verdict() -> Result<(), Box<dyn std::error::Error>> {
     let result = assess("https://example.com", &FakeModel::scoring(1.5), &RiskPolicy::new(0.5)?);
     assert!(matches!(result, Err(RiskError::InvalidScore { .. })), "got {result:?}");
+    Ok(())
+}
+
+/// A fake model that can be shared between threads, as a [`RiskChecker`] requires.
+struct Fixed(f32);
+
+impl UrlRiskModel for Fixed {
+    fn score(&self, _url: &str) -> Result<RiskScore, RiskError> {
+        RiskScore::new(self.0)
+    }
+}
+
+#[test]
+fn checker_applies_its_policy_to_its_model() -> Result<(), Box<dyn std::error::Error>> {
+    let policy = RiskPolicy::new(0.8)?;
+    let flagged = RiskChecker::new(Box::new(Fixed(0.8)), policy).assess("https://example.com")?;
+    let quiet = RiskChecker::new(Box::new(Fixed(0.79)), policy).assess("https://example.com")?;
+    assert_eq!(
+        flagged,
+        RiskVerdict::Suspicious {
+            score: RiskScore::new(0.8)?
+        }
+    );
+    assert_eq!(quiet, RiskVerdict::NoWarning);
+    Ok(())
+}
+
+#[test]
+fn checker_keeps_the_input_rules() -> Result<(), Box<dyn std::error::Error>> {
+    let checker = RiskChecker::new(Box::new(Fixed(0.9)), RiskPolicy::new(0.5)?);
+    assert!(matches!(checker.assess("   "), Err(RiskError::InvalidInput { .. })));
+    Ok(())
+}
+
+#[test]
+fn model_files_hand_over_each_file_once() -> Result<(), Box<dyn std::error::Error>> {
+    let mut files = ModelFiles::new([("a.bin".to_owned(), vec![1]), ("a.bin".to_owned(), vec![2])]);
+    files.insert("b.json".to_owned(), vec![3]);
+    assert_eq!(files.take("a.bin")?, vec![2], "a later file with the same name wins");
+    assert_eq!(files.take("b.json")?, vec![3]);
+    let missing = files.take("a.bin");
+    assert!(
+        matches!(&missing, Err(RiskError::InvalidInput { reason }) if reason.contains("a.bin")),
+        "{missing:?}"
+    );
     Ok(())
 }

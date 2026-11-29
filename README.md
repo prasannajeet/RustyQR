@@ -233,7 +233,7 @@ repo, and is listed here:
 |---|---|---|
 | `HF_TOKEN` | `ml/quishing/publish.py`, to upload a trained risk model to the Hugging Face Hub. Use a write token from your Hugging Face settings. Training and evaluating need no token. `scripts/fetch-model.sh` also sends it if it's set, which only matters if the model repo is private | Only to publish |
 | `RUSTYQR_MODEL_BASE_URL` | `scripts/fetch-model.sh`, to download the risk model from a mirror instead of `https://huggingface.co`. The SHA-256 check still applies | No |
-| `RUSTYQR_RISK_MODEL_DIR` | `cargo bench -p rusty-qr-risk-candle` against a real risk model: a folder holding its `model.safetensors`, `tokenizer.json` and `config.json`. Without it the benchmarks use the tiny test fixture. The `real_model` test (`--features real-model`) also reads it, with the `parity.json` that `ml/quishing/evaluate.py` writes | No |
+| `RUSTYQR_RISK_MODEL_DIR` | `cargo bench -p rusty-qr-risk-model` against a real risk model: the folder holding its files. Without it the benchmarks use the tiny test fixture. The `real_model` test (`--features real-model`) also reads it, with the `parity.json` that `ml/quishing/evaluate.py` writes | No |
 
 ### Versioning
 
