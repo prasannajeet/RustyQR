@@ -69,6 +69,7 @@ fun ScanScreen(viewModel: ScanViewModel = viewModel { ScanViewModel() }) {
     if (state.isSheetVisible && sheetContent != null) {
         ScanResultSheet(
             result = sheetContent,
+            urlRisk = state.urlRisk,
             onDismiss = { viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet) },
             onScanAgain = { viewModel.onIntent(ScanQRCodeScreenIntent.ResumeScanning) },
         )

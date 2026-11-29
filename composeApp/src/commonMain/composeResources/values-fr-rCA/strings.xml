@@ -42,6 +42,8 @@
     <string name="scan_camera_blocked_title">Caméra indisponible</string>
     <string name="scan_camera_blocked_body">L\'accès à la caméra est désactivé sur cet appareil. Réactivez-le, puis revenez.</string>
     <string name="scan_try_again">Réessayer</string>
+    <string name="scan_risk_title">Ce lien pourrait être de l\'hameçonnage</string>
+    <string name="scan_risk_body">Son adresse ressemble à celles qu\'on utilise pour voler des mots de passe ou des données de paiement. Ouvrez-le seulement si vous faites confiance à la provenance de ce code QR.</string>
 
     <string name="content_type_url">URL</string>
     <string name="content_type_text">TEXTE</string>

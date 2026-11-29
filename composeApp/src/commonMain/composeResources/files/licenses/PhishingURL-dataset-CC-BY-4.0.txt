@@ -1,0 +1,13 @@
+Phishing URL dataset, shared on the Hugging Face Hub as pirocheto/phishing-url:
+https://huggingface.co/datasets/pirocheto/phishing-url
+
+Hannousse, A., & Yahiouche, S. (2021). Towards benchmark datasets for machine learning based website phishing
+detection: An experimental study. Engineering Applications of Artificial Intelligence, 104, 104347.
+https://doi.org/10.1016/j.engappai.2021.104347
+
+Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: Rusty QR's URL risk model was trained on the dataset's url and status columns only. Duplicate URLs and
+URLs labelled both ways were removed, and the data was split by registered domain. The dataset itself is not
+included in the app.

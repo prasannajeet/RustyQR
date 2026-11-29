@@ -5,12 +5,20 @@ import com.p2.apps.rustyqr.model.CameraFailure
 import com.p2.apps.rustyqr.model.ScanResult
 import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
 import com.p2.apps.rustyqr.ui.mvi.ScanScreenState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ScanViewModelTest {
     /** A [CameraPermissions] whose answers the test sets and which records what the ViewModel asked of it. */
     private class FakePermissions : CameraPermissions {
@@ -32,8 +40,23 @@ class ScanViewModelTest {
         }
     }
 
+    /**
+     * Start Scanning also loads the URL risk model in a coroutine. Nothing here advances the dispatcher, so that load
+     * stays queued; ScanViewModelRiskTest covers it.
+     */
+    private val dispatcher = StandardTestDispatcher()
     private val permissions = FakePermissions()
-    private val viewModel = ScanViewModel(permissions)
+    private val viewModel = ScanViewModel(permissions, riskChecker = FakeUrlRiskChecker(), riskDispatcher = dispatcher)
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     private fun startCamera() {
         // The state a granted permission produces, reached directly instead of through StartScanning.

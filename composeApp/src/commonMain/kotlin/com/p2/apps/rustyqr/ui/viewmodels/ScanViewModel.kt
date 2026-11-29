@@ -1,15 +1,27 @@
 package com.p2.apps.rustyqr.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.p2.apps.rustyqr.bridge.CameraPermissions
 import com.p2.apps.rustyqr.bridge.PlatformCameraPermissions
+import com.p2.apps.rustyqr.bridge.logInfo
+import com.p2.apps.rustyqr.bridge.sharedUrlRiskChecker
 import com.p2.apps.rustyqr.bridge.triggerHaptic
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.QrContentType
+import com.p2.apps.rustyqr.model.UrlRiskChecker
+import com.p2.apps.rustyqr.model.detectContentType
 import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
 import com.p2.apps.rustyqr.ui.mvi.ScanScreenState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val LOG_TAG = "Scan"
 
 /**
  * Processes [ScanQRCodeScreenIntent]s and manages [ScanScreenState].
@@ -22,9 +34,17 @@ import kotlinx.coroutines.flow.update
  * ignored. The sheet opens on the first decode and closes on [ScanQRCodeScreenIntent.DismissSheet] /
  * [ScanQRCodeScreenIntent.ResumeScanning]. A camera failure leaves the sheet alone, and a restarted camera does not
  * scan under an open sheet.
+ *
+ * URL risk check: Start Scanning loads the model through [riskChecker], so the first scan doesn't wait for it. A
+ * decoded URL opens the sheet at once and is scored on [riskDispatcher]; the verdict joins the sheet only if that
+ * sheet is still open. Plain text is never scored. A failed load or score goes to [log] and the sheet stays as it
+ * would be without the check.
  */
 class ScanViewModel(
     private val permissions: CameraPermissions = PlatformCameraPermissions,
+    private val riskChecker: UrlRiskChecker = sharedUrlRiskChecker,
+    private val riskDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val log: (String) -> Unit = { logInfo(LOG_TAG, it) },
 ) : ViewModel() {
     val state: StateFlow<ScanScreenState>
         field = MutableStateFlow(ScanScreenState())
@@ -108,12 +128,26 @@ class ScanViewModel(
         if (state.value.isSheetVisible) return
 
         triggerHaptic()
+        val result = intent.result
         state.update {
             it.copy(
                 isScanning = false,
-                sheetContent = intent.result,
+                sheetContent = result,
                 isSheetVisible = true,
             )
+        }
+
+        // The sheet is open already. A URL is scored off the main thread, and the verdict joins the sheet only if it
+        // still shows this result (a closed sheet has no content), so a slow verdict never lands on a later scan.
+        if (detectContentType(result.content) == QrContentType.URL) {
+            viewModelScope.launch {
+                withContext(riskDispatcher) { riskChecker.assess(result.content) }.fold(
+                    ifLeft = { log("URL risk check failed: ${it.reason}") },
+                    ifRight = { verdict ->
+                        state.update { if (it.sheetContent == result) it.copy(urlRisk = verdict) else it }
+                    },
+                )
+            }
         }
     }
 
@@ -125,6 +159,7 @@ class ScanViewModel(
                 isCameraWarmingUp = false,
                 sheetContent = null,
                 isSheetVisible = false,
+                urlRisk = null,
             )
         }
     }
@@ -148,6 +183,12 @@ class ScanViewModel(
     }
 
     private fun handleStartScanning() {
+        // Load the risk model while the camera starts, so the first URL scan doesn't wait for it. The checker keeps
+        // the loaded model (or the failure), so tapping again costs nothing.
+        viewModelScope.launch {
+            withContext(riskDispatcher) { riskChecker.load() }
+                .onLeft { log("URL risk check unavailable: ${it.reason}") }
+        }
         if (permissions.isGranted()) {
             state.update {
                 it

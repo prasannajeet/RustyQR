@@ -1,6 +1,7 @@
 package com.p2.apps.rustyqr.ui.mvi
 
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.RiskVerdict
 import com.p2.apps.rustyqr.model.ScanResult
 
 /**
@@ -26,6 +27,11 @@ data class ScanScreenState(
     val sheetContent: ScanResult? = null,
     /** Whether the result bottom sheet is currently shown. */
     val isSheetVisible: Boolean = false,
+    /**
+     * The risk check's verdict on the URL in [sheetContent]. Null while the check runs, for content that is not a URL,
+     * and when the check failed. The sheet shows a warning only for [RiskVerdict.Suspicious].
+     */
+    val urlRisk: RiskVerdict? = null,
     /** Whether camera permission has been granted. */
     val hasPermission: Boolean = false,
     /** Whether the permission request has been made at least once. */

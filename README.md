@@ -98,6 +98,14 @@ A successful decode surfaces a `ModalBottomSheet` with the decoded content, a co
 Again**. Dismissing the sheet (swipe or Scan Again) returns the screen to idle so the camera stays
 cold until the user explicitly taps Start Scanning again — no background battery/CPU cost.
 
+### Phishing warning on scanned links
+
+When a scanned URL looks like a phishing link, the result sheet shows a warning above it. A small BERT model scores
+the URL on the phone, through Candle in the Rust core, so the link never leaves the device. The sheet opens straight
+away and the warning appears when the score is ready. Below the threshold the sheet looks exactly as it did before:
+the app never calls a link safe. A build without the model (see `scripts/fetch-model.sh`) simply shows no warnings.
+How the model is trained and published is in [`ml/quishing/`](ml/quishing/README.md).
+
 ### Localization
 
 UI ships in **three languages**: English (default), French (Canada), and Spanish. Strings live in
@@ -546,9 +554,22 @@ URLs, versions and file hashes are recorded in [`third_party/fonts/README.md`](t
 | Inter          | 4.1     | [rsms/inter v4.1](https://github.com/rsms/inter/releases/tag/v4.1)           | [`Inter-OFL.txt`](composeApp/src/commonMain/composeResources/files/licenses/Inter-OFL.txt)           |
 | JetBrains Mono | 2.242   | [JetBrainsMono v2.242](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.242) | [`JetBrainsMono-OFL.txt`](composeApp/src/commonMain/composeResources/files/licenses/JetBrainsMono-OFL.txt) |
 
+## Third-party model and libraries (URL risk check)
+
+The URL risk check runs a fine-tuned BERT-mini through Candle. The licence texts ship inside the app from the same
+[`composeResources/files/licenses/`](composeApp/src/commonMain/composeResources/files/licenses) folder.
+
+| Component | Used for | Licence |
+|---|---|---|
+| [BERT-mini](https://huggingface.co/google/bert_uncased_L-4_H-256_A-4) | The base model the risk model is fine-tuned from | [Apache 2.0](composeApp/src/commonMain/composeResources/files/licenses/BERT-mini-Apache-2.0.txt) |
+| [pirocheto/phishing-url](https://huggingface.co/datasets/pirocheto/phishing-url) (Hannousse & Yahiouche, 2021) | Training data. Not shipped in the app | [CC BY 4.0, credited](composeApp/src/commonMain/composeResources/files/licenses/PhishingURL-dataset-CC-BY-4.0.txt) |
+| [Candle](https://github.com/huggingface/candle) 0.11.1 | Runs the model in the Rust core | [MIT or Apache 2.0, used under Apache 2.0](composeApp/src/commonMain/composeResources/files/licenses/Candle-Apache-2.0.txt) |
+| [tokenizers](https://github.com/huggingface/tokenizers) 0.23.2 | Splits a URL into the model's tokens | [Apache 2.0](composeApp/src/commonMain/composeResources/files/licenses/tokenizers-Apache-2.0.txt) |
+
 ---
 
 ## License
 
-Released under the [MIT License](LICENSE). The bundled fonts keep their own licences (see above).
+Released under the [MIT License](LICENSE). The bundled fonts and the URL risk check's model and libraries keep their
+own licences (see above).
 Portfolio project — not published to crates.io, Maven Central, or CocoaPods.
