@@ -6,6 +6,10 @@
 # Both folders are gitignored. Each file is checked against the SHA-256 in the lock file before it's moved into place,
 # so a failed or tampered download changes nothing. Running it again when everything matches changes nothing either.
 #
+# The script doesn't know the model's format. It downloads whatever files the lock file lists and writes their names
+# to files.txt, and the threshold to threshold.txt. The apps hand every listed file to the model, which takes the ones
+# it needs, so a model in another format needs no change here.
+#
 # Usage:
 #   scripts/fetch-model.sh            # download what's missing or out of date
 #   scripts/fetch-model.sh --check    # download nothing; exit 1 unless every file is in place and matches
@@ -60,17 +64,20 @@ read_lock() {
     python3 - "$LOCK" <<'PY'
 import json, re, sys
 lock = json.load(open(sys.argv[1]))
-allowed = {"model.safetensors", "tokenizer.json", "config.json"}
+reserved = {"threshold.txt", "files.txt"}  # written by this script
 if not re.fullmatch(r"[A-Za-z0-9][\w.-]*/[\w.-]+", lock["repo_id"]):
     sys.exit(f"bad repo_id in lock file: {lock['repo_id']!r}")
 if not re.fullmatch(r"[0-9a-f]{40}", lock["revision"]):
     sys.exit(f"revision must be a 40-character commit hash, got {lock['revision']!r}")
-if set(lock["files"]) != allowed:
-    sys.exit(f"lock file must list exactly {sorted(allowed)}, got {sorted(lock['files'])}")
+if not lock["files"]:
+    sys.exit("lock file lists no model files")
+for name in lock["files"]:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) or name in reserved:
+        sys.exit(f"bad model file name in lock file: {name!r} (plain file names only, not {sorted(reserved)})")
 threshold = float(lock["threshold"])
 if not 0.0 <= threshold <= 1.0:
     sys.exit(f"threshold must be between 0 and 1, got {threshold}")
-for name in sorted(allowed):
+for name in sorted(lock["files"]):
     digest = lock["files"][name]["sha256"]
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         sys.exit(f"bad sha256 for {name}: {digest!r}")
@@ -101,11 +108,19 @@ in_place() {
     done
 }
 
-threshold_in_place() {
-    local dest
+# The two small files this script writes: the threshold and the list of model files, one name per line.
+FILE_LIST="$(printf '%s\n' "${NAMES[@]}")"
+
+# True if every destination already holds file $1 with exactly the text $2.
+text_in_place() {
+    local name="$1" text="$2" dest
     for dest in "${DESTINATIONS[@]}"; do
-        [[ -f "$dest/threshold.txt" && "$(cat "$dest/threshold.txt")" == "$THRESHOLD" ]] || return 1
+        [[ -f "$dest/$name" && "$(cat "$dest/$name")" == "$text" ]] || return 1
     done
+}
+
+notes_in_place() {
+    text_in_place threshold.txt "$THRESHOLD" && text_in_place files.txt "$FILE_LIST"
 }
 
 STALE=()
@@ -113,7 +128,7 @@ for i in "${!NAMES[@]}"; do
     in_place "${NAMES[$i]}" "${HASHES[$i]}" || STALE+=("$i")
 done
 
-if ((${#STALE[@]} == 0)) && threshold_in_place; then
+if ((${#STALE[@]} == 0)) && notes_in_place; then
     echo "Risk model is up to date (${RESOLVE##*/})."
     exit 0
 fi
@@ -121,7 +136,8 @@ fi
 # ${STALE[@]+"${STALE[@]}"} expands to nothing for an empty array, which bash 3.2 (macOS) otherwise rejects under set -u.
 if $CHECK; then
     for i in ${STALE[@]+"${STALE[@]}"}; do echo "missing or out of date: ${NAMES[$i]}" >&2; done
-    threshold_in_place || echo "missing or out of date: threshold.txt" >&2
+    text_in_place threshold.txt "$THRESHOLD" || echo "missing or out of date: threshold.txt" >&2
+    text_in_place files.txt "$FILE_LIST" || echo "missing or out of date: files.txt" >&2
     echo "Run scripts/fetch-model.sh to download the pinned model." >&2
     exit 1
 fi
@@ -154,6 +170,7 @@ for i in ${STALE[@]+"${STALE[@]}"}; do
     fi
 done
 printf '%s' "$THRESHOLD" >"$STAGING/threshold.txt"
+printf '%s\n' "$FILE_LIST" >"$STAGING/files.txt"
 
 # Everything is verified, so install it. Each file is copied next to its target and renamed over it, so an app build
 # never sees half a file.
@@ -163,7 +180,9 @@ for dest in "${DESTINATIONS[@]}"; do
         cp "$STAGING/${NAMES[$i]}" "$dest/.${NAMES[$i]}.partial"
         mv -f "$dest/.${NAMES[$i]}.partial" "$dest/${NAMES[$i]}"
     done
-    cp "$STAGING/threshold.txt" "$dest/.threshold.txt.partial"
-    mv -f "$dest/.threshold.txt.partial" "$dest/threshold.txt"
+    for note in threshold.txt files.txt; do
+        cp "$STAGING/$note" "$dest/.$note.partial"
+        mv -f "$dest/.$note.partial" "$dest/$note"
+    done
 done
 echo "Risk model ${RESOLVE##*/} is in place in ${#DESTINATIONS[@]} folders."
