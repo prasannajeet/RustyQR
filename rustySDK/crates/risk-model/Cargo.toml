@@ -19,6 +19,10 @@ tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 tokenizers = { version = "0.23.2", default-features = false, features = ["unstable_wasm"] }
 
+[features]
+# Compiles tests/real_model.rs, which checks a trained model in RUSTYQR_RISK_MODEL_DIR against PyTorch.
+real-model = []
+
 [dev-dependencies]
 criterion = { version = "0.5", default-features = false }
 

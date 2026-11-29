@@ -1,0 +1,13 @@
+# Training, evaluation and publishing. Every version is pinned so a rerun gives the same model.
+# On Linux without an NVIDIA GPU, install the CPU build of torch first, or pip pulls about 3 GB of CUDA libraries:
+#   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+transformers==5.24.1
+accelerate==1.16.0
+tokenizers==0.23.2
+safetensors==0.8.0
+huggingface-hub==1.33.0
+numpy==2.5.5
+pyarrow==26.0.1
+tldextract==5.4.0
+pytest==9.2.0
