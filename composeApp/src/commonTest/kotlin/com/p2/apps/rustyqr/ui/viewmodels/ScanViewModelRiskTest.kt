@@ -56,7 +56,13 @@ class ScanViewModelRiskTest {
     }
 
     private fun viewModel(checker: FakeUrlRiskChecker) =
-        ScanViewModel(GrantedPermissions, riskChecker = checker, riskDispatcher = risk, log = { logged += it })
+        ScanViewModel(
+            GrantedPermissions,
+            riskChecker = checker,
+            riskDispatcher = risk,
+            log = { logged += it },
+            actions = FakeResultActions(),
+        )
 
     private fun ScanViewModel.scan(content: String) = onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult(content)))
 
@@ -160,7 +166,7 @@ class ScanViewModelRiskTest {
             advanceUntilIdle()
             assertEquals(suspicious, viewModel.state.value.urlRisk)
 
-            viewModel.onIntent(ScanQRCodeScreenIntent.ResumeScanning)
+            viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
 
             assertNull(viewModel.state.value.urlRisk)
         }

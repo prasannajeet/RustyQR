@@ -46,7 +46,13 @@ class ScanViewModelTest {
      */
     private val dispatcher = StandardTestDispatcher()
     private val permissions = FakePermissions()
-    private val viewModel = ScanViewModel(permissions, riskChecker = FakeUrlRiskChecker(), riskDispatcher = dispatcher)
+    private val viewModel =
+        ScanViewModel(
+            permissions,
+            riskChecker = FakeUrlRiskChecker(),
+            riskDispatcher = dispatcher,
+            actions = FakeResultActions(),
+        )
 
     @BeforeTest
     fun setUp() {
@@ -166,16 +172,6 @@ class ScanViewModelTest {
         viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
 
         viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
-
-        assertDismissed()
-    }
-
-    @Test
-    fun resumeScanningBehavesLikeDismissingTheSheet() {
-        startCamera()
-        viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult("a")))
-
-        viewModel.onIntent(ScanQRCodeScreenIntent.ResumeScanning)
 
         assertDismissed()
     }

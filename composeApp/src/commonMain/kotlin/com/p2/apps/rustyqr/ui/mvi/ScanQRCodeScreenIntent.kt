@@ -12,11 +12,19 @@ sealed interface ScanQRCodeScreenIntent {
         val result: ScanResult,
     ) : ScanQRCodeScreenIntent
 
-    /** User dismissed the result sheet (swipe or "Scan Again" button). */
+    /** User closed the result sheet: swiped it away, tapped "Scan Again", or copied the result. */
     data object DismissSheet : ScanQRCodeScreenIntent
 
-    /** User tapped "Scan Again" — alias for [DismissSheet], both close the sheet. */
-    data object ResumeScanning : ScanQRCodeScreenIntent
+    /** User tapped Open on a URL result. The ViewModel opens the result the sheet shows, and only if it is a URL. */
+    data object OpenContent : ScanQRCodeScreenIntent
+
+    /**
+     * User tapped Copy. The ViewModel copies the result the sheet shows. [label] is the clip's description, already
+     * resolved from resources.
+     */
+    data class CopyContent(
+        val label: String,
+    ) : ScanQRCodeScreenIntent
 
     /** Permission check result received. */
     data class PermissionResult(

@@ -3,12 +3,13 @@ package com.p2.apps.rustyqr.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.p2.apps.rustyqr.bridge.PlatformCameraPermissions
+import com.p2.apps.rustyqr.bridge.PlatformResultActions
 import com.p2.apps.rustyqr.bridge.logInfo
 import com.p2.apps.rustyqr.bridge.sharedUrlRiskChecker
-import com.p2.apps.rustyqr.bridge.triggerHaptic
 import com.p2.apps.rustyqr.model.CameraFailure
 import com.p2.apps.rustyqr.model.CameraPermissions
 import com.p2.apps.rustyqr.model.QrContentType
+import com.p2.apps.rustyqr.model.ResultActions
 import com.p2.apps.rustyqr.model.UrlRiskChecker
 import com.p2.apps.rustyqr.model.detectContentType
 import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
@@ -26,13 +27,13 @@ private const val LOG_TAG = "Scan"
 /**
  * Processes [ScanQRCodeScreenIntent]s and manages [ScanScreenState].
  *
- * All permission queries and requests go through [permissions]; tests substitute it.
+ * All permission queries and requests go through [permissions], and the haptic tap, Open and Copy go through
+ * [actions]; tests substitute both.
  *
  * State mutations always happen on the main thread via [kotlinx.coroutines.Dispatchers.Main].
  *
  * First decode wins: while the result sheet is visible, further [ScanQRCodeScreenIntent.FrameDecoded] intents are
- * ignored. The sheet opens on the first decode and closes on [ScanQRCodeScreenIntent.DismissSheet] /
- * [ScanQRCodeScreenIntent.ResumeScanning]. A camera failure leaves the sheet alone, and a restarted camera does not
+ * ignored. The sheet opens on the first decode and closes on [ScanQRCodeScreenIntent.DismissSheet]. A camera failure leaves the sheet alone, and a restarted camera does not
  * scan under an open sheet.
  *
  * URL risk check: Start Scanning loads the model through [riskChecker], so the first scan doesn't wait for it. A
@@ -45,6 +46,7 @@ class ScanViewModel(
     private val riskChecker: UrlRiskChecker = sharedUrlRiskChecker,
     private val riskDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val log: (String) -> Unit = { logInfo(LOG_TAG, it) },
+    private val actions: ResultActions = PlatformResultActions,
 ) : ViewModel() {
     val state: StateFlow<ScanScreenState>
         field = MutableStateFlow(ScanScreenState())
@@ -53,7 +55,8 @@ class ScanViewModel(
         when (intent) {
             is ScanQRCodeScreenIntent.FrameDecoded -> handleFrameDecoded(intent)
             is ScanQRCodeScreenIntent.DismissSheet -> handleDismissSheet()
-            is ScanQRCodeScreenIntent.ResumeScanning -> handleDismissSheet()
+            is ScanQRCodeScreenIntent.OpenContent -> actions.openShownUrl(state.value)
+            is ScanQRCodeScreenIntent.CopyContent -> actions.copyShownResult(state.value, intent.label)
             is ScanQRCodeScreenIntent.PermissionResult -> handlePermissionResult(intent.granted)
             is ScanQRCodeScreenIntent.RequestPermission -> handleRequestPermission()
             is ScanQRCodeScreenIntent.OpenSettings -> permissions.openSettings()
@@ -127,7 +130,7 @@ class ScanViewModel(
         // First decode wins: later decodes are ignored while the sheet is open.
         if (state.value.isSheetVisible) return
 
-        triggerHaptic()
+        actions.hapticTap()
         val result = intent.result
         state.update {
             it.copy(
@@ -204,6 +207,21 @@ class ScanViewModel(
             }
         }
     }
+}
+
+/** Opens the URL the result sheet shows. Does nothing when the sheet is closed or shows anything but a URL. */
+private fun ResultActions.openShownUrl(state: ScanScreenState) {
+    val content = state.sheetContent?.content ?: return
+    if (detectContentType(content) == QrContentType.URL) open(content)
+}
+
+/** Copies the result the sheet shows, labelled [label]. Does nothing when the sheet is closed. */
+private fun ResultActions.copyShownResult(
+    state: ScanScreenState,
+    label: String,
+) {
+    val content = state.sheetContent?.content ?: return
+    copy(label, content)
 }
 
 /**
