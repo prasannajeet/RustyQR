@@ -13,6 +13,7 @@ crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 rusty-qr-core = { path = "../core" }
+rusty-qr-risk-model = { path = "../risk-model" }
 thiserror = "2"
 uniffi = { version = "=0.32.0", default-features = false }
 
