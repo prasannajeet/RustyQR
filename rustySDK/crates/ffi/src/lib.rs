@@ -7,8 +7,8 @@
 //!
 //! The core crate is intentionally free of `UniFFI` annotations so it can be
 //! used as a plain Rust library. This FFI crate re-declares each public type
-//! with `uniffi::` derives (e.g. `FfiQrConfig`, `FfiQrError`) and provides
-//! `From` conversions in both directions. The `UniFFI` code generator reads
+//! with `uniffi::` derives (e.g. `FfiScanResult`, `FfiQrError`) and provides
+//! `From` conversions. The `UniFFI` code generator reads
 //! these derives to produce Kotlin and Swift bindings.
 //!
 //! # Exported functions
@@ -16,10 +16,8 @@
 //! | Function                | Maps to |
 //! |-------------------------|---------|
 //! | `generate_png`          | `rusty_qr_core::encoder::generate_png` |
-//! | `generate_with_config`  | `rusty_qr_core::encoder::generate_with_config` |
-//! | `decode_qr`             | `rusty_qr_core::decoder::decode` |
 //! | `decode_qr_from_raw`    | `rusty_qr_core::decoder::decode_from_raw` |
-//! | `get_library_version`   | `rusty_qr_core::encoder::get_library_version` |
+//! | `get_library_version`   | `rusty_qr_core::library_version` |
 //! | `content_fits`          | `rusty_qr_core::encoder::content_fits` |
 //! | `FfiUrlRiskChecker`     | `rusty_qr_core::risk::RiskChecker` (the URL risk check) |
 //!
@@ -41,34 +39,6 @@ uniffi::setup_scaffolding!();
 // ---------------------------------------------------------------------------
 // Wrapper types
 // ---------------------------------------------------------------------------
-
-/// QR error-correction level exposed to foreign callers.
-///
-/// Mirrors [`rusty_qr_core::QrErrorCorrection`] with `UniFFI` derives so the
-/// core crate stays free of `UniFFI` dependencies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum FfiQrErrorCorrection {
-    /// ~7 % recovery capacity. Produces the smallest QR code.
-    Low,
-    /// ~15 % recovery capacity. Default level.
-    Medium,
-    /// ~25 % recovery capacity.
-    Quartile,
-    /// ~30 % recovery capacity. Produces the largest QR code.
-    High,
-}
-
-/// Configuration for QR code generation exposed to foreign callers.
-///
-/// Mirrors [`rusty_qr_core::QrConfig`].
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiQrConfig {
-    /// Output image size in pixels (width = height). Must be 1..=4096, and at least the code's width in modules
-    /// plus 8 for the quiet zone (29 for the smallest code, 185 for the largest).
-    pub size: u32,
-    /// Error-correction level.
-    pub error_correction: FfiQrErrorCorrection,
-}
 
 /// Result of scanning / decoding a QR code, exposed to foreign callers.
 ///
@@ -214,26 +184,6 @@ impl FfiUrlRiskChecker {
 // language boundary.
 // ---------------------------------------------------------------------------
 
-impl From<FfiQrErrorCorrection> for rusty_qr_core::QrErrorCorrection {
-    fn from(value: FfiQrErrorCorrection) -> Self {
-        match value {
-            FfiQrErrorCorrection::Low => Self::Low,
-            FfiQrErrorCorrection::Medium => Self::Medium,
-            FfiQrErrorCorrection::Quartile => Self::Quartile,
-            FfiQrErrorCorrection::High => Self::High,
-        }
-    }
-}
-
-impl From<FfiQrConfig> for rusty_qr_core::QrConfig {
-    fn from(value: FfiQrConfig) -> Self {
-        Self {
-            size: value.size,
-            error_correction: value.error_correction.into(),
-        }
-    }
-}
-
 impl From<rusty_qr_core::ScanResult> for FfiScanResult {
     fn from(value: rusty_qr_core::ScanResult) -> Self {
         Self { content: value.content }
@@ -287,20 +237,6 @@ fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, FfiQrError> {
     rusty_qr_core::encoder::generate_png(content, size).map_err(FfiQrError::from)
 }
 
-/// Generates a QR code PNG with custom configuration (size + error-correction).
-#[uniffi::export]
-fn generate_with_config(content: &str, config: FfiQrConfig) -> Result<Vec<u8>, FfiQrError> {
-    rusty_qr_core::encoder::generate_with_config(content, config.into()).map_err(FfiQrError::from)
-}
-
-/// Decodes a QR code from PNG or JPEG image bytes.
-#[uniffi::export]
-fn decode_qr(image_data: &[u8]) -> Result<FfiScanResult, FfiQrError> {
-    rusty_qr_core::decoder::decode(image_data)
-        .map(FfiScanResult::from)
-        .map_err(FfiQrError::from)
-}
-
 /// Decodes a QR code from a raw grayscale pixel buffer.
 ///
 /// This is the camera-frame path — the caller provides the Y (luma) plane
@@ -315,7 +251,7 @@ fn decode_qr_from_raw(pixels: &[u8], width: u32, height: u32) -> Result<FfiScanR
 /// Returns the library version string (from the core crate's `Cargo.toml`).
 #[uniffi::export]
 fn get_library_version() -> String {
-    rusty_qr_core::encoder::get_library_version()
+    rusty_qr_core::library_version()
 }
 
 /// Whether `generate_png` can encode `content`; `false` means it would fail with `ContentTooLong`.
@@ -333,34 +269,6 @@ mod tests {
     // -----------------------------------------------------------------------
     // 1. Type conversion tests
     // -----------------------------------------------------------------------
-
-    #[test]
-    fn ffi_error_correction_converts_all_variants() {
-        let pairs = [
-            (FfiQrErrorCorrection::Low, rusty_qr_core::QrErrorCorrection::Low),
-            (FfiQrErrorCorrection::Medium, rusty_qr_core::QrErrorCorrection::Medium),
-            (
-                FfiQrErrorCorrection::Quartile,
-                rusty_qr_core::QrErrorCorrection::Quartile,
-            ),
-            (FfiQrErrorCorrection::High, rusty_qr_core::QrErrorCorrection::High),
-        ];
-        for (ffi, expected) in pairs {
-            let converted: rusty_qr_core::QrErrorCorrection = ffi.into();
-            assert_eq!(converted, expected, "FfiQrErrorCorrection::{ffi:?} must map correctly");
-        }
-    }
-
-    #[test]
-    fn ffi_config_converts_correctly() {
-        let ffi_config = FfiQrConfig {
-            size: 256,
-            error_correction: FfiQrErrorCorrection::High,
-        };
-        let core_config: rusty_qr_core::QrConfig = ffi_config.into();
-        assert_eq!(core_config.size, 256);
-        assert_eq!(core_config.error_correction, rusty_qr_core::QrErrorCorrection::High);
-    }
 
     #[test]
     fn core_scan_result_converts_to_ffi() {
@@ -401,32 +309,6 @@ mod tests {
     }
 
     #[test]
-    fn generate_with_config_delegates_to_core() -> Result<(), FfiQrError> {
-        let ffi_config = FfiQrConfig {
-            size: 256,
-            error_correction: FfiQrErrorCorrection::High,
-        };
-        let core_config = rusty_qr_core::QrConfig {
-            size: 256,
-            error_correction: rusty_qr_core::QrErrorCorrection::High,
-        };
-
-        let ffi_result = generate_with_config("hello", ffi_config)?;
-        let core_result =
-            rusty_qr_core::encoder::generate_with_config("hello", core_config).map_err(FfiQrError::from)?;
-        assert_eq!(ffi_result, core_result, "FFI and core must produce identical bytes");
-        Ok(())
-    }
-
-    #[test]
-    fn decode_qr_delegates_to_core() -> Result<(), FfiQrError> {
-        let png = rusty_qr_core::encoder::generate_png("delegation test", 256).map_err(FfiQrError::from)?;
-        let ffi_result = decode_qr(&png)?;
-        assert_eq!(ffi_result.content, "delegation test");
-        Ok(())
-    }
-
-    #[test]
     fn decode_qr_from_raw_delegates_to_core() -> Result<(), FfiQrError> {
         let png = rusty_qr_core::encoder::generate_png("raw delegation", 256).map_err(FfiQrError::from)?;
 
@@ -443,7 +325,7 @@ mod tests {
     #[test]
     fn get_library_version_delegates_to_core() {
         let ffi_version = get_library_version();
-        let core_version = rusty_qr_core::encoder::get_library_version();
+        let core_version = rusty_qr_core::library_version();
         assert_eq!(ffi_version, core_version);
     }
 
@@ -494,24 +376,6 @@ mod tests {
     }
 
     #[test]
-    fn decode_qr_empty_data_returns_invalid_input() {
-        let result = decode_qr(&[]);
-        assert!(
-            matches!(result, Err(FfiQrError::InvalidInput { .. })),
-            "expected InvalidInput, got {result:?}"
-        );
-    }
-
-    #[test]
-    fn decode_qr_invalid_image_returns_error() {
-        let result = decode_qr(&[0xFF, 0x00]);
-        assert!(
-            matches!(result, Err(FfiQrError::ImageError { .. })),
-            "expected ImageError, got {result:?}"
-        );
-    }
-
-    #[test]
     fn decode_qr_from_raw_empty_returns_invalid_input() {
         let result = decode_qr_from_raw(&[], 0, 0);
         assert!(
@@ -521,7 +385,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // 3. URL risk check
+    // 4. URL risk check
     // -----------------------------------------------------------------------
 
     const RISK_WEIGHTS: &[u8] = include_bytes!("../../risk-model/tests/fixtures/tiny-bert/model.safetensors");

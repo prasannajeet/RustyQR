@@ -13,7 +13,6 @@
 //! |-------------|---------|
 //! | [`encoder`] | QR code generation — text → PNG bytes |
 //! | [`decoder`] | QR code scanning — image bytes or raw pixels → decoded text |
-//! | [`command`] | Command/response dispatcher (mirrors mobile MVI pattern) |
 //! | [`types`]   | Shared value types (`QrConfig`, `QrErrorCorrection`, `ScanResult`) |
 //! | [`error`]   | `QrError` enum used by all fallible operations |
 //! | [`risk`]    | URL risk check: domain types, the model port and `assess` |
@@ -32,13 +31,25 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-pub mod command;
 pub mod decoder;
 pub mod encoder;
 pub mod error;
 pub mod risk;
 pub mod types;
 
-pub use command::{process, QrCommand, QrResponse};
 pub use error::QrError;
 pub use types::{QrConfig, QrErrorCorrection, ScanResult};
+
+/// Returns the version of this library as declared in `Cargo.toml`. Never empty.
+#[must_use]
+pub fn library_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn library_version_matches_cargo() {
+        assert_eq!(super::library_version(), "0.1.0");
+    }
+}

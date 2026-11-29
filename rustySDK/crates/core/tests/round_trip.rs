@@ -4,7 +4,7 @@
 //! These tests treat `rusty_qr_core` as an external consumer (no access to
 //! private internals), validating the full public API surface.
 
-use rusty_qr_core::{decoder, encoder, process, QrCommand, QrConfig, QrErrorCorrection, QrResponse};
+use rusty_qr_core::{decoder, encoder, QrConfig, QrErrorCorrection};
 
 #[test]
 fn round_trip_preserves_content() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,30 +34,6 @@ fn round_trip_with_config() -> Result<(), Box<dyn std::error::Error>> {
     let png = encoder::generate_with_config(content, config)?;
     let result = decoder::decode(&png)?;
     assert_eq!(result.content, content);
-    Ok(())
-}
-
-#[test]
-fn round_trip_through_process_dispatcher() -> Result<(), Box<dyn std::error::Error>> {
-    let content = "dispatcher round-trip";
-    let gen_resp = process(QrCommand::GeneratePng {
-        content: content.into(),
-        size: 256,
-    })?;
-
-    let QrResponse::PngGenerated { data } = gen_resp else {
-        return Err("expected PngGenerated".into());
-    };
-
-    let dec_resp = process(QrCommand::Decode { image_data: data })?;
-    assert_eq!(
-        dec_resp,
-        QrResponse::Decoded {
-            result: rusty_qr_core::ScanResult {
-                content: content.into(),
-            },
-        }
-    );
     Ok(())
 }
 

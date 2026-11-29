@@ -78,13 +78,11 @@ types) automatically.
 
 ## What Does This SDK Do?
 
-Six stateless, pure functions. Same input → same output, no side effects, trivially thread-safe.
+Four stateless, pure functions, plus the URL risk checker. Same input → same output, no side effects, trivially thread-safe.
 
 | Function               | Input                          | Output         | Use Case                                                        |
 |------------------------|--------------------------------|----------------|-----------------------------------------------------------------|
 | `generate_png`         | text + size                    | PNG bytes      | Generate a QR code image to display in your app                 |
-| `generate_with_config` | text + config (size, EC level) | PNG bytes      | Generate with custom error correction                           |
-| `decode_qr`            | PNG/JPEG bytes                 | decoded text   | Decode a QR code from a saved image                             |
 | `decode_qr_from_raw`   | grayscale pixels + dimensions  | decoded text   | Decode from a live camera frame (no image encoding overhead)    |
 | `get_library_version`  | —                              | version string | Runtime version check                                           |
 | `content_fits`         | text                           | bool           | Whether `generate_png` can encode the text (`false` = too long) |
@@ -99,7 +97,7 @@ other scanners (iOS Camera, ZXing, Google Lens) decode as Shift-JIS and show gar
 text. Text that needs byte mode throughout holds at most 2330 UTF-8 bytes at level M (2952 L, 1662 Q,
 1272 H), one byte below the plain byte-mode capacity because of the ECI header; digit and upper-case
 runs still pack tighter. ASCII-only content pays no ECI header: the pure-mode limits are unchanged, but mixed
-ASCII near the limit can now hold more than before. `decode_qr` returns the original text
+ASCII near the limit can now hold more than before. Decoding returns the original text
 for both kinds.
 
 ---
@@ -148,8 +146,7 @@ rustySDK/
 │   │   │   │   └── segment.rs # Capacity decision: segmentation and version search
 │   │   │   ├── decoder.rs     # QR scanning (image bytes -> text)
 │   │   │   ├── types.rs       # Shared types: QrConfig, ScanResult, QrErrorCorrection
-│   │   │   ├── error.rs       # QrError enum (5 variants)
-│   │   │   └── command.rs     # Command dispatcher (internal, for testing)
+│   │   │   └── error.rs       # QrError enum (5 variants)
 │   │   ├── tests/             # Integration tests
 │   │   │   ├── round_trip.rs  # Encode -> decode preserves content
 │   │   │   ├── capacity.rs    # Capacity boundaries per mode and level; content_fits vs generation
@@ -189,7 +186,6 @@ graph TD
         DEC[decoder.rs]
         TYP[types.rs]
         ERR[error.rs]
-        CMD[command.rs]
     end
 
     subgraph "External Crates"
@@ -219,7 +215,6 @@ graph TD
     CORE --> DEC
     CORE --> TYP
     CORE --> ERR
-    CORE --> CMD
     CORE --> RSK
 
     style FFI fill:#bbf,stroke:#333
@@ -261,8 +256,8 @@ rusty-qr-core = { path = "../core" }
 
 Cargo resolves this at build time within the workspace. `ffi/src/lib.rs` then does three things:
 
-1. **Mirrors core types** with UniFFI annotations (`FfiQrConfig`, `FfiQrError`, etc.)
-2. **Implements `From` conversions** in both directions (FFI types ↔ core types)
+1. **Mirrors core types** with UniFFI annotations (`FfiScanResult`, `FfiQrError`, etc.)
+2. **Implements `From` conversions** from core types to FFI types
 3. **Exports thin wrapper functions** — each is a one-liner delegating to core:
 
 ```rust
@@ -493,16 +488,16 @@ sequenceDiagram
     FFI -->> App: PNG bytes (ByteArray)
 ```
 
-### QR Decoding (Saved Image)
+### QR Decoding (Saved Image, Web Demo)
 
 ```mermaid
 sequenceDiagram
-    participant App as Mobile App
-    participant FFI as FFI Layer
+    participant App as Web demo
+    participant FFI as wasm layer
     participant Dec as Decoder (core/decoder.rs)
     participant Img as image crate
     participant RQ as rqrr crate
-    App ->> FFI: decode_qr(jpeg_bytes)
+    App ->> FFI: decodeImage(jpeg_bytes)
     FFI ->> Dec: decode(&jpeg_bytes)
     Dec ->> Dec: Validate non-empty
     Dec ->> Img: load_from_memory(bytes)
@@ -513,8 +508,8 @@ sequenceDiagram
     RQ -->> Dec: QR grid locations
     Dec ->> RQ: grids[0].decode()
     RQ -->> Dec: decoded text
-    Dec -->> FFI: Ok(FfiScanResult { content })
-    FFI -->> App: ScanResult
+    Dec -->> FFI: Ok(ScanResult { content })
+    FFI -->> App: decoded text
 ```
 
 ### QR Decoding (Live Camera Frame)
@@ -594,8 +589,6 @@ The Kotlin types are the ones in `rustyqr-bindings/build/uniffi/bindings/commonM
 
 | Rust (core)         | Rust (ffi wrapper)     | Kotlin (generated)                  |
 |---------------------|------------------------|-------------------------------------|
-| `QrErrorCorrection` | `FfiQrErrorCorrection` | `FfiQrErrorCorrection` (enum class) |
-| `QrConfig`          | `FfiQrConfig`          | `FfiQrConfig` (data class)          |
 | `ScanResult`        | `FfiScanResult`        | `FfiScanResult` (data class)        |
 | `QrError`           | `FfiQrError`           | `FfiQrException` (sealed class)     |
 | `Vec<u8>` / `&[u8]` | `Vec<u8>` / `&[u8]`    | `ByteArray`                         |
@@ -610,14 +603,14 @@ defines its own wrapper types that mirror the core types but add UniFFI derives:
 ```rust
 // Core type (no UniFFI dependency)
 #[derive(Debug, Clone)]
-pub struct QrConfig { pub size: u32, pub error_correction: QrErrorCorrection }
+pub struct ScanResult { pub content: String }
 
 // FFI wrapper (adds UniFFI derive)
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct FfiQrConfig { pub size: u32, pub error_correction: FfiQrErrorCorrection }
+pub struct FfiScanResult { pub content: String }
 
 // Conversion between them
-impl From<FfiQrConfig> for rusty_qr_core::QrConfig { ... }
+impl From<rusty_qr_core::ScanResult> for FfiScanResult { ... }
 ```
 
 ### Class Relationship Diagram
@@ -658,20 +651,6 @@ classDiagram
     }
 
     namespace ffi {
-        class FfiQrErrorCorrection {
-            <<uniffi Enum>>
-            Low
-            Medium
-            Quartile
-            High
-        }
-
-        class FfiQrConfig {
-            <<uniffi Record>>
-            +size u32
-            +error_correction FfiQrErrorCorrection
-        }
-
         class FfiScanResult {
             <<uniffi Record>>
             +content String
@@ -688,16 +667,13 @@ classDiagram
     }
 
     QrConfig *-- QrErrorCorrection : contains
-    FfiQrConfig *-- FfiQrErrorCorrection : contains
 
-    FfiQrErrorCorrection ..> QrErrorCorrection : From into core
-    FfiQrConfig ..> QrConfig : From into core
     QrError ..> FfiQrError : From into ffi
     ScanResult ..> FfiScanResult : From into ffi
 ```
 
-The `From` conversion direction follows the data flow: inputs (config, error correction) convert
-**from FFI → core**, while outputs (scan results, errors) convert **from core → FFI**.
+Every export takes plain values in (`&str`, `&[u8]`, `u32`), so the `From` conversions only run
+**from core → FFI**, for outputs: scan results and errors. `QrConfig` stays a core type, used inside core.
 
 ### One-Liner Delegation
 
