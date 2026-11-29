@@ -175,7 +175,7 @@ and exports:
 |------------------------------|--------------------------------|----------------------------|
 | `generatePng(content, size)` | `encoder::generate_png`        | PNG bytes (`Uint8Array`)   |
 | `decodeImage(bytes)`         | `decoder::decode`              | the QR content (`string`)  |
-| `libraryVersion()`           | `encoder::get_library_version` | the core version (`string`) |
+| `libraryVersion()`           | `library_version`              | the core version (`string`) |
 | `new ModelFiles()`, `files.add(name, bytes)` | `rusty_qr_core::risk::ModelFiles` | the model's files, by name |
 | `new UrlRiskChecker(files, threshold)` | `rusty_qr_risk_model::risk_checker` | a loaded risk check |
 | `checker.assessUrl(url)`     | `rusty_qr_core::risk::assess`  | the score if suspicious, else `undefined` |
@@ -259,13 +259,12 @@ rustyqr-bindings/build/uniffi/bindings/
 └── nativeInterop/   # C headers consumed by the generated cinterop definition
 ```
 
-The generated API is a single `commonMain` surface (`generatePng`, `decodeQr`, `decodeQrFromRaw`,
-`generateWithConfig`, `getLibraryVersion`, `contentFits`, `FfiQrConfig`, `FfiScanResult`,
-`FfiQrException`, `FfiQrErrorCorrection`) with one `actual` per platform.
+The generated API is a single `commonMain` surface (`generatePng`, `decodeQrFromRaw`, `getLibraryVersion`,
+`contentFits`, `FfiScanResult`, `FfiQrException`, and the risk check's types) with one `actual` per platform.
 `composeApp/src/commonMain/.../bridge/QrBridge.kt` is a plain `object` over that API: it calls the
 generated functions and maps `FfiQrException` to the app's `Either<QrError, T>`. It is not an
-`expect`, and it has no platform actuals. It implements the plain `QrEncoder` interface, the seam
-`GenerateViewModel` takes so tests can fake Rust; the ViewModel calls `contentFits` through it for each
+`expect`, and it has no platform actuals. It implements the `QrEncoder` and `QrDecoder` ports from `model/`.
+`QrEncoder` is the seam `GenerateViewModel` takes so tests can fake Rust; the ViewModel calls `contentFits` through it for each
 distinct trimmed text, cancelling the previous check, so Generate is gated by Rust's own capacity rule.
 
 > **Stale checkouts.** An older checkout may still have `composeApp/src/androidMain/jniLibs/` and
@@ -528,8 +527,6 @@ annotations and does the conversion. The Kotlin column lists the types in
 
 | Rust (core)         | Rust (ffi wrapper)     | Kotlin (generated)                  |
 |---------------------|------------------------|-------------------------------------|
-| `QrErrorCorrection` | `FfiQrErrorCorrection` | `FfiQrErrorCorrection` (enum class) |
-| `QrConfig`          | `FfiQrConfig`          | `FfiQrConfig` (data class)          |
 | `ScanResult`        | `FfiScanResult`        | `FfiScanResult` (data class)        |
 | `QrError`           | `FfiQrError`           | `FfiQrException` (sealed class)     |
 | `Vec<u8>` / `&[u8]` | `Vec<u8>` / `&[u8]`    | `ByteArray`                         |
@@ -538,7 +535,8 @@ annotations and does the conversion. The Kotlin column lists the types in
 
 Conversion flow:
 
-- **Inputs** (app → Rust): `FfiQrConfig` → `QrConfig` via `From` impls in the `ffi` crate.
+- **Inputs** (app → Rust): plain values (`String`, `ByteArray`, `UInt`) and the risk model's files as a map of
+  file name to bytes. Nothing needs converting on the way in.
 - **Outputs** (Rust → app): `ScanResult` → `FfiScanResult` via `From` impls in the `ffi` crate.
 - **Errors**: `QrError` → `FfiQrError` → `FfiQrException`. `QrBridge` maps the exception to the
   app's `QrError` inside an `Either`. The variants include `ContentTooLong`, which Rust raises for

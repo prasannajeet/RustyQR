@@ -370,14 +370,16 @@ Rules enforced across every screen:
 
 <br/>
 
-All platform-specific contracts live in a single `bridge/` package — never scattered across feature
-packages:
+All platform-specific contracts and adapters live in a single `bridge/` package — never scattered across feature
+packages. The ports they implement (`QrEncoder`, `QrDecoder`, `CameraPermissions`, `ResultActions`, `UrlRiskChecker`)
+live in `model/`, in the app's own terms:
 
 ```
 commonMain/kotlin/com/p2/apps/rustyqr/bridge/
-├── QrEncoder.kt            // interface seam for generate + contentFits (plain interface, not an expect)
-├── QrBridge.kt             // Rust FFI — generate/decode/contentFits (an object implementing QrEncoder, not an expect)
-├── CameraPermissions.kt    // interface seam for the permission calls (plain interface + object, not an expect)
+├── QrBridge.kt             // Rust FFI — the QrEncoder and QrDecoder adapter (an object, not an expect)
+├── RustUrlRiskChecker.kt   // Rust FFI — the UrlRiskChecker adapter (a class, not an expect)
+├── PlatformCameraPermissions.kt // CameraPermissions adapter over the CameraPermission expects (an object)
+├── PlatformResultActions.kt // ResultActions adapter: haptic, open, copy (an object)
 ├── CameraPreview.kt        // camera composable
 ├── CameraPermission.kt     // runtime permission check + request
 ├── DebugBuild.kt           // whether this is a debug build
@@ -385,13 +387,13 @@ commonMain/kotlin/com/p2/apps/rustyqr/bridge/
 ├── HapticFeedback.kt       // tap/success haptic
 ├── Logging.kt              // platform log line
 ├── OpenUrl.kt              // open http(s) URL in system browser
-├── PlainTextClipEntry.kt   // clipboard entry for plain text
+├── CopyPlainText.kt        // put plain text on the clipboard
 ├── ShareQrImage.kt         // system share sheet for PNG bytes
 ├── SaveQrImage.kt          // save PNG to gallery / Photos
 └── ImageDecoder.kt         // PNG bytes → ImageBitmap
 ```
 
-Every file except `QrEncoder.kt`, `QrBridge.kt` and `CameraPermissions.kt` holds an `expect` with a matching `*.android.kt` and `*.ios.kt` actual.
+Every file except the four adapters holds an `expect` with a matching `*.android.kt` and `*.ios.kt` actual.
 `QrBridge` is one `commonMain` object over the generated bindings. The `MatchingDeclarationName` detekt rule
 is enabled; it accepts the `*.android.kt` / `*.ios.kt` actual naming convention, and actual-only
 helper classes are kept `private` so they do not need to match the file name. No lint

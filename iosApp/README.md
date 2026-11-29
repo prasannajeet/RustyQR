@@ -118,7 +118,7 @@ composeApp/src/iosMain/kotlin/com/p2/apps/rustyqr/
     ├── Logging.ios.kt            # actual — NSLog
     ├── HapticFeedback.ios.kt     # actual — UIImpactFeedbackGenerator
     ├── OpenUrl.ios.kt            # actual — UIApplication.openURL
-    ├── PlainTextClipEntry.ios.kt # actual — ClipEntry for plain text
+    ├── CopyPlainText.ios.kt      # actual — UIPasteboard.generalPasteboard
     ├── ShareQrImage.ios.kt       # actual — UIActivityViewController, anchored as a popover on iPad
     ├── SaveQrImage.ios.kt        # actual — PHPhotoLibrary
     └── ImageDecoder.ios.kt       # actual — UIImage → ImageBitmap
