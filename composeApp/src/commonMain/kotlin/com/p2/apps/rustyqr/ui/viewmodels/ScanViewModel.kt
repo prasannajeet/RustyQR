@@ -33,8 +33,8 @@ private const val LOG_TAG = "Scan"
  * State mutations always happen on the main thread via [kotlinx.coroutines.Dispatchers.Main].
  *
  * First decode wins: while the result sheet is visible, further [ScanScreenIntent.FrameDecoded] intents are
- * ignored. The sheet opens on the first decode and closes on [ScanScreenIntent.DismissSheet]. A camera failure leaves the sheet alone, and a restarted camera does not
- * scan under an open sheet.
+ * ignored. The sheet opens on the first decode and closes on [ScanScreenIntent.DismissSheet]. A camera failure
+ * leaves the sheet alone, and a restarted camera does not scan under an open sheet.
  *
  * URL risk check: Start Scanning loads the model through [riskChecker], so the first scan doesn't wait for it. A
  * decoded URL opens the sheet at once and is scored on [riskDispatcher]; the verdict joins the sheet only if that
