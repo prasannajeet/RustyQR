@@ -28,10 +28,10 @@ internal enum class FrameStage(
     /** Bytes copied out of the camera buffer, including row packing. */
     COPY("copy"),
 
-    /** The `QrBridge.decodeQrFromRaw` call when it found a code. */
+    /** The decoder call when it found a code. */
     RUST_HIT("rust_hit"),
 
-    /** The `QrBridge.decodeQrFromRaw` call when it found no code. */
+    /** The decoder call when it found no code. */
     RUST_MISS("rust_miss"),
 
     /** From analyzer entry to return. */

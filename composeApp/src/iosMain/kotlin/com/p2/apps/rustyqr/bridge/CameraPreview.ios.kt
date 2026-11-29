@@ -69,7 +69,7 @@ import platform.darwin.dispatch_queue_t
  *   Overrides [layoutSubviews] to keep the preview layer filling the view bounds.
  * - [FrameDelegate]: [NSObject] implementing
  *   [AVCaptureVideoDataOutputSampleBufferDelegateProtocol].
- *   Extracts the Y-plane from each sample buffer and calls [QrBridge.decodeQrFromRaw].
+ *   Extracts the Y-plane from each sample buffer and decodes it with [cameraQrDecoder] through the [FrameDispatcher].
  * - [AVCaptureSession] uses the `.photo` preset and the back camera.
  *   Session start/stop runs on a dedicated serial queue.
  *   Frame delivery runs on a separate serial queue to avoid blocking the main thread.
@@ -194,8 +194,7 @@ private class CameraPreviewUIView(
 // ---------------------------------------------------------------------------
 
 /**
- * Receives camera frames, extracts the Y-plane (luma), and calls
- * [QrBridge.decodeQrFromRaw].
+ * Receives camera frames, extracts the Y-plane (luma), and hands it to [FrameDispatcher.decode].
  *
  * The scan gate, the ready-once rule and all main-thread callback delivery are owned by [dispatcher]. This class
  * holds no callbacks and no view or session reference, so it cannot form a retain cycle.
@@ -232,9 +231,8 @@ private class FrameDelegate(
             }
         if (frame == null) return
         if (LOG_FRAME_TIMINGS) timings.endCopy()
-        val decoded = QrBridge.decodeQrFromRaw(frame.bytes, frame.width, frame.height)
+        val decoded = dispatcher.decode(cameraQrDecoder, frame.bytes, frame.width, frame.height)
         if (LOG_FRAME_TIMINGS) timings.endRust(decoded)
-        decoded.onRight { result -> dispatcher.deliver(result) }
         // After the result is dispatched, so the blocking write cannot delay it. Null unless recording is on.
         frame.padded?.let { padded ->
             frameRecorder.record(padded, frame.width, frame.height, frame.bytesPerRow, decoded.getOrNull()?.content)

@@ -1,27 +1,30 @@
 package com.p2.apps.rustyqr.bridge
 
 import arrow.core.Either
+import com.p2.apps.rustyqr.model.QrDecoder
 import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.model.ScanResult
 import com.p2.apps.rustyqr.rust.FfiQrException
 import com.p2.apps.rustyqr.rust.contentFits as ffiContentFits
-import com.p2.apps.rustyqr.rust.decodeQr as ffiDecodeQr
 import com.p2.apps.rustyqr.rust.decodeQrFromRaw as ffiDecodeQrFromRaw
 import com.p2.apps.rustyqr.rust.generatePng as ffiGeneratePng
 
 /**
- * Bridge to the Rust QR library, shared by Android and iOS.
+ * The Rust QR library as the app's [QrEncoder] and [QrDecoder], shared by Android and iOS.
  *
- * Delegates to the UniFFI-generated bindings in the `:rustyqr-bindings` module.
+ * Delegates to the UniFFI-generated bindings in the `:rustyqr-bindings` module. It is the only file that imports
+ * them for QR work, and the only place their exceptions become [QrError]s.
  *
  * All functions are synchronous and blocking, because each call crosses into native code, so call
  * them off the main thread. The caller chooses the context, for example a ViewModel's injected
  * `ioDispatcher`, or the camera analysis executor or queue.
  *
- * Error contract: [generateQrPng], [contentFits], [decodeQr] and [decodeQrFromRaw] return [Either.Left] with a
- * [QrError] on failure, so callers use [Either.fold] or [Either.onRight] and need no try/catch.
+ * Error contract: [generateQrPng], [contentFits] and [decodeLuma] return [Either.Left] with a [QrError] on failure,
+ * so callers use [Either.fold] or [Either.onRight] and need no try/catch.
  */
-object QrBridge : QrEncoder {
+object QrBridge :
+    QrEncoder,
+    QrDecoder {
     /**
      * Generates a QR code PNG for the given text content at the specified pixel size.
      *
@@ -51,30 +54,7 @@ object QrBridge : QrEncoder {
             .catch { ffiContentFits(content) }
             .mapLeft { encodeError(it) }
 
-    /**
-     * Decodes a QR code from PNG or JPEG image bytes.
-     *
-     * @param imageData Raw PNG or JPEG bytes.
-     * @return [Either.Right] with [ScanResult], or [Either.Left] with [QrError] on failure.
-     */
-    fun decodeQr(imageData: ByteArray): Either<QrError, ScanResult> =
-        Either
-            .catch { ScanResult(content = ffiDecodeQr(imageData).content) }
-            .mapLeft { decodeError(it) }
-
-    /**
-     * Decodes a QR code from a raw grayscale (Y-plane) pixel buffer.
-     *
-     * This is the camera-frame path — avoids PNG round-trip overhead.
-     * Most camera frames will return [Either.Left] (no QR found); callers
-     * should use [Either.onRight] and silently discard Left values.
-     *
-     * @param pixels Raw luma bytes (the Y plane of a camera frame).
-     * @param width  Frame width in pixels.
-     * @param height Frame height in pixels.
-     * @return [Either.Right] with [ScanResult], or [Either.Left] with [QrError] on failure.
-     */
-    fun decodeQrFromRaw(
+    override fun decodeLuma(
         pixels: ByteArray,
         width: Int,
         height: Int,
