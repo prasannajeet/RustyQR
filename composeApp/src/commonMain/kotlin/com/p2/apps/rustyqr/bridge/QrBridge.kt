@@ -2,6 +2,7 @@ package com.p2.apps.rustyqr.bridge
 
 import arrow.core.Either
 import com.p2.apps.rustyqr.model.QrDecoder
+import com.p2.apps.rustyqr.model.QrEncoder
 import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.model.ScanResult
 import com.p2.apps.rustyqr.rust.FfiQrException

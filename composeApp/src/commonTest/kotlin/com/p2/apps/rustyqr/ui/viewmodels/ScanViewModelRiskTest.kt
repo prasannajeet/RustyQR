@@ -2,7 +2,7 @@ package com.p2.apps.rustyqr.ui.viewmodels
 
 import arrow.core.left
 import arrow.core.right
-import com.p2.apps.rustyqr.bridge.CameraPermissions
+import com.p2.apps.rustyqr.model.CameraPermissions
 import com.p2.apps.rustyqr.model.RiskCheckError
 import com.p2.apps.rustyqr.model.RiskVerdict
 import com.p2.apps.rustyqr.model.ScanResult

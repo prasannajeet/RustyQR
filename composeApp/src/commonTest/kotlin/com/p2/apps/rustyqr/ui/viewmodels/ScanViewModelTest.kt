@@ -1,7 +1,7 @@
 package com.p2.apps.rustyqr.ui.viewmodels
 
-import com.p2.apps.rustyqr.bridge.CameraPermissions
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.CameraPermissions
 import com.p2.apps.rustyqr.model.ScanResult
 import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
 import com.p2.apps.rustyqr.ui.mvi.ScanScreenState

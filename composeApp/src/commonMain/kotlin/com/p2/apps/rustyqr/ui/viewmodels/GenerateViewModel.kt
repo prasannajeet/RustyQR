@@ -5,10 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import arrow.core.Either
 import com.p2.apps.rustyqr.bridge.QrBridge
-import com.p2.apps.rustyqr.bridge.QrEncoder
 import com.p2.apps.rustyqr.bridge.logInfo
 import com.p2.apps.rustyqr.bridge.saveQrImage
 import com.p2.apps.rustyqr.bridge.shareQrImage
+import com.p2.apps.rustyqr.model.QrEncoder
 import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.ui.UiText
 import com.p2.apps.rustyqr.ui.mvi.AnimationPhase

@@ -2,12 +2,12 @@ package com.p2.apps.rustyqr.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.p2.apps.rustyqr.bridge.CameraPermissions
 import com.p2.apps.rustyqr.bridge.PlatformCameraPermissions
 import com.p2.apps.rustyqr.bridge.logInfo
 import com.p2.apps.rustyqr.bridge.sharedUrlRiskChecker
 import com.p2.apps.rustyqr.bridge.triggerHaptic
 import com.p2.apps.rustyqr.model.CameraFailure
+import com.p2.apps.rustyqr.model.CameraPermissions
 import com.p2.apps.rustyqr.model.QrContentType
 import com.p2.apps.rustyqr.model.UrlRiskChecker
 import com.p2.apps.rustyqr.model.detectContentType

@@ -8,7 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
-import com.p2.apps.rustyqr.bridge.QrEncoder
+import com.p2.apps.rustyqr.model.QrEncoder
 import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.ui.UiText
 import com.p2.apps.rustyqr.ui.mvi.GenerateQRCodeScreenIntent
