@@ -93,3 +93,9 @@ def test_parity_file_has_labelled_urls_and_one_past_the_token_cap(trained):
     assert parity["urls"][-1]["label"] is None
     assert len(parity["urls"][-1]["url"]) > 1000
     assert all(0.0 <= case["score"] <= 1.0 for case in parity["urls"])
+
+
+def test_parity_file_records_the_limits_the_model_was_trained_with(trained):
+    parity = json.loads((trained / "model" / "parity.json").read_text())
+    assert parity["max_tokens"] == data.MAX_TOKENS
+    assert parity["max_url_bytes"] == data.MAX_URL_BYTES
