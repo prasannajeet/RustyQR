@@ -2,7 +2,7 @@ package com.p2.apps.rustyqr.ui.viewmodels
 
 import com.p2.apps.rustyqr.model.CameraPermissions
 import com.p2.apps.rustyqr.model.ScanResult
-import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.ScanScreenIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -51,7 +51,7 @@ class ScanViewModelResultActionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun scan(content: String) = viewModel.onIntent(ScanQRCodeScreenIntent.FrameDecoded(ScanResult(content)))
+    private fun scan(content: String) = viewModel.onIntent(ScanScreenIntent.FrameDecoded(ScanResult(content)))
 
     @Test
     fun aDecodeTapsOnceAndALaterDecodeUnderTheSheetDoesNot() {
@@ -65,7 +65,7 @@ class ScanViewModelResultActionsTest {
     fun openOpensTheUrlTheSheetShows() {
         scan(URL)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.OpenContent)
+        viewModel.onIntent(ScanScreenIntent.OpenContent)
 
         assertEquals(listOf(URL), actions.opened)
     }
@@ -74,7 +74,7 @@ class ScanViewModelResultActionsTest {
     fun openNeverOpensText() {
         scan(TEXT)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.OpenContent)
+        viewModel.onIntent(ScanScreenIntent.OpenContent)
 
         assertTrue(actions.opened.isEmpty())
     }
@@ -82,9 +82,9 @@ class ScanViewModelResultActionsTest {
     @Test
     fun openAfterTheSheetClosesOpensNothing() {
         scan(URL)
-        viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
+        viewModel.onIntent(ScanScreenIntent.DismissSheet)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.OpenContent)
+        viewModel.onIntent(ScanScreenIntent.OpenContent)
 
         assertTrue(actions.opened.isEmpty())
     }
@@ -93,7 +93,7 @@ class ScanViewModelResultActionsTest {
     fun copyCopiesTheResultWithItsLabel() {
         scan(TEXT)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.CopyContent(CLIP_LABEL))
+        viewModel.onIntent(ScanScreenIntent.CopyContent(CLIP_LABEL))
 
         assertEquals(listOf(CLIP_LABEL to TEXT), actions.copied)
     }
@@ -101,9 +101,9 @@ class ScanViewModelResultActionsTest {
     @Test
     fun copyAfterTheSheetClosesCopiesNothing() {
         scan(TEXT)
-        viewModel.onIntent(ScanQRCodeScreenIntent.DismissSheet)
+        viewModel.onIntent(ScanScreenIntent.DismissSheet)
 
-        viewModel.onIntent(ScanQRCodeScreenIntent.CopyContent(CLIP_LABEL))
+        viewModel.onIntent(ScanScreenIntent.CopyContent(CLIP_LABEL))
 
         assertTrue(actions.copied.isEmpty())
     }

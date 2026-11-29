@@ -13,7 +13,7 @@ import com.p2.apps.rustyqr.model.QrError
 import com.p2.apps.rustyqr.ui.UiText
 import com.p2.apps.rustyqr.ui.mvi.AnimationPhase
 import com.p2.apps.rustyqr.ui.mvi.ContentFit
-import com.p2.apps.rustyqr.ui.mvi.GenerateQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.GenerateScreenIntent
 import com.p2.apps.rustyqr.ui.mvi.GenerateScreenState
 import com.p2.apps.rustyqr.ui.mvi.QrPng
 import kotlinx.coroutines.CoroutineDispatcher
@@ -66,7 +66,7 @@ internal fun QrError.toGenerateErrorText(): UiText =
     }
 
 /**
- * Processes [GenerateQRCodeScreenIntent]s and updates [GenerateScreenState].
+ * Processes [GenerateScreenIntent]s and updates [GenerateScreenState].
  *
  * Input text survives process death via [SavedStateHandle], capped at [MAX_SAVED_INPUT_CHARS]. Blocking bridge work
  * (FFI, gallery and share I/O) runs on [ioDispatcher]; [saveImage] and [shareImage] default to the platform bridge.
@@ -97,16 +97,16 @@ class GenerateViewModel(
         }
     }
 
-    fun onIntent(intent: GenerateQRCodeScreenIntent) {
+    fun onIntent(intent: GenerateScreenIntent) {
         when (intent) {
-            is GenerateQRCodeScreenIntent.UpdateText -> {
+            is GenerateScreenIntent.UpdateText -> {
                 savedStateHandle[KEY_INPUT_TEXT] = intent.text.take(MAX_SAVED_INPUT_CHARS)
                 state.update { it.copy(inputText = intent.text, error = null) }
             }
 
-            is GenerateQRCodeScreenIntent.Generate -> handleGenerate()
+            is GenerateScreenIntent.Generate -> handleGenerate()
 
-            is GenerateQRCodeScreenIntent.ClearResult -> {
+            is GenerateScreenIntent.ClearResult -> {
                 state.update {
                     it.copy(
                         qrPng = null,
@@ -116,15 +116,15 @@ class GenerateViewModel(
                 }
             }
 
-            is GenerateQRCodeScreenIntent.ClearError -> {
+            is GenerateScreenIntent.ClearError -> {
                 state.update { it.copy(error = null) }
             }
 
-            is GenerateQRCodeScreenIntent.ShareQr -> handleShare()
+            is GenerateScreenIntent.ShareQr -> handleShare()
 
-            is GenerateQRCodeScreenIntent.SaveQr -> handleSave()
+            is GenerateScreenIntent.SaveQr -> handleSave()
 
-            is GenerateQRCodeScreenIntent.ClearMessage -> {
+            is GenerateScreenIntent.ClearMessage -> {
                 state.update { it.copy(message = null) }
             }
         }

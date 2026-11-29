@@ -35,7 +35,7 @@ import com.p2.apps.rustyqr.ui.components.CameraFailureContent
 import com.p2.apps.rustyqr.ui.components.PermissionDeniedContent
 import com.p2.apps.rustyqr.ui.components.ScanResultSheet
 import com.p2.apps.rustyqr.ui.components.ScannerOverlay
-import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.ScanScreenIntent
 import com.p2.apps.rustyqr.ui.mvi.ScanScreenState
 import com.p2.apps.rustyqr.ui.viewmodels.ScanViewModel
 import org.jetbrains.compose.resources.stringResource
@@ -57,7 +57,7 @@ import rustyqr.composeapp.generated.resources.scan_start_scanning
 fun ScanScreen(viewModel: ScanViewModel = viewModel { ScanViewModel() }) {
     val state by viewModel.state.collectAsState()
 
-    NotifyOnResume(onResumed = { viewModel.onIntent(ScanQRCodeScreenIntent.ScreenResumed) })
+    NotifyOnResume(onResumed = { viewModel.onIntent(ScanScreenIntent.ScreenResumed) })
 
     ScanContent(
         state = state,
@@ -78,7 +78,7 @@ fun ScanScreen(viewModel: ScanViewModel = viewModel { ScanViewModel() }) {
 @Composable
 private fun ScanContent(
     state: ScanScreenState,
-    onIntent: (ScanQRCodeScreenIntent) -> Unit,
+    onIntent: (ScanScreenIntent) -> Unit,
 ) {
     val contentModifier =
         Modifier
@@ -91,15 +91,15 @@ private fun ScanContent(
             state.permissionRequested && !state.hasPermission -> {
                 PermissionDeniedContent(
                     isPermanentlyDenied = state.isPermanentlyDenied,
-                    onGrantPermission = { onIntent(ScanQRCodeScreenIntent.RequestPermission) },
-                    onOpenSettings = { onIntent(ScanQRCodeScreenIntent.OpenSettings) },
+                    onGrantPermission = { onIntent(ScanScreenIntent.RequestPermission) },
+                    onOpenSettings = { onIntent(ScanScreenIntent.OpenSettings) },
                 )
             }
 
             state.cameraFailure != null -> {
                 CameraFailureContent(
                     failure = state.cameraFailure,
-                    onTryAgain = { onIntent(ScanQRCodeScreenIntent.RetryCamera) },
+                    onTryAgain = { onIntent(ScanScreenIntent.RetryCamera) },
                 )
             }
 
@@ -109,7 +109,7 @@ private fun ScanContent(
 
             else -> {
                 IdleContent(
-                    onStartScanning = { onIntent(ScanQRCodeScreenIntent.StartScanning) },
+                    onStartScanning = { onIntent(ScanScreenIntent.StartScanning) },
                 )
             }
         }
@@ -129,27 +129,27 @@ private fun NotifyOnResume(onResumed: () -> Unit) {
 @Composable
 private fun CameraScanLayer(
     state: ScanScreenState,
-    onIntent: (ScanQRCodeScreenIntent) -> Unit,
+    onIntent: (ScanScreenIntent) -> Unit,
 ) {
     // The preview is a new session each time this enters composition, so it needs the warm-up loader again.
     // A disposable effect runs in the same apply step as the preview's own effects, before any frame can arrive.
     DisposableEffect(Unit) {
-        onIntent(ScanQRCodeScreenIntent.PreviewStarted)
+        onIntent(ScanScreenIntent.PreviewStarted)
         onDispose { }
     }
 
     // Camera preview fills screen edge-to-edge (no inset padding on this layer)
     CameraPreview(
         isScanning = state.isScanning,
-        onQrDecoded = { result -> onIntent(ScanQRCodeScreenIntent.FrameDecoded(result)) },
-        onCameraReady = { onIntent(ScanQRCodeScreenIntent.CameraReady) },
-        onCameraError = { failure -> onIntent(ScanQRCodeScreenIntent.CameraFailed(failure)) },
+        onQrDecoded = { result -> onIntent(ScanScreenIntent.FrameDecoded(result)) },
+        onCameraReady = { onIntent(ScanScreenIntent.CameraReady) },
+        onCameraError = { failure -> onIntent(ScanScreenIntent.CameraFailed(failure)) },
         modifier = Modifier.fillMaxSize(),
     )
 
     // Warm-up loader overlay — covers the black-while-warming-up frame so the user
     // sees a deliberate loading state instead of a dead preview. Cleared on the first
-    // camera frame via ScanQRCodeScreenIntent.CameraReady.
+    // camera frame via ScanScreenIntent.CameraReady.
     if (state.isCameraWarmingUp) {
         CameraWarmingUpOverlay()
     }

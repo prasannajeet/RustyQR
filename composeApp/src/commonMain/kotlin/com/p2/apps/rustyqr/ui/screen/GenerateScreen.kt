@@ -38,7 +38,7 @@ import com.p2.apps.rustyqr.ui.components.AmberButton
 import com.p2.apps.rustyqr.ui.components.AnimatedGenerateContent
 import com.p2.apps.rustyqr.ui.components.QrResultCard
 import com.p2.apps.rustyqr.ui.mvi.AnimationPhase
-import com.p2.apps.rustyqr.ui.mvi.GenerateQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.GenerateScreenIntent
 import com.p2.apps.rustyqr.ui.mvi.GenerateScreenState
 import com.p2.apps.rustyqr.ui.resolve
 import com.p2.apps.rustyqr.ui.viewmodels.GenerateViewModel
@@ -67,7 +67,7 @@ fun GenerateScreen(viewModel: GenerateViewModel = viewModel { GenerateViewModel(
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         isBackEnabled = state.animationPhase == AnimationPhase.ShowingResult,
-        onBackCompleted = { viewModel.onIntent(GenerateQRCodeScreenIntent.ClearResult) },
+        onBackCompleted = { viewModel.onIntent(GenerateScreenIntent.ClearResult) },
     )
 
     val errorText = state.error?.resolve()
@@ -77,7 +77,7 @@ fun GenerateScreen(viewModel: GenerateViewModel = viewModel { GenerateViewModel(
     LaunchedEffect(errorText) {
         errorText?.let { error ->
             snackbarHostState.showSnackbar(error)
-            viewModel.onIntent(GenerateQRCodeScreenIntent.ClearError)
+            viewModel.onIntent(GenerateScreenIntent.ClearError)
         }
     }
 
@@ -85,7 +85,7 @@ fun GenerateScreen(viewModel: GenerateViewModel = viewModel { GenerateViewModel(
     LaunchedEffect(messageText) {
         messageText?.let { message ->
             snackbarHostState.showSnackbar(message)
-            viewModel.onIntent(GenerateQRCodeScreenIntent.ClearMessage)
+            viewModel.onIntent(GenerateScreenIntent.ClearMessage)
         }
     }
 
@@ -116,7 +116,7 @@ fun GenerateScreen(viewModel: GenerateViewModel = viewModel { GenerateViewModel(
 @Composable
 private fun GenerateContent(
     state: GenerateScreenState,
-    onIntent: (GenerateQRCodeScreenIntent) -> Unit,
+    onIntent: (GenerateScreenIntent) -> Unit,
 ) {
     val contentModifier =
         Modifier
@@ -140,14 +140,14 @@ private fun GenerateContent(
                         QrResultCard(
                             qrImageBytes = qrPng.bytes,
                             modifier = Modifier.fillMaxWidth(),
-                            onClose = { onIntent(GenerateQRCodeScreenIntent.ClearResult) },
-                            onShare = { onIntent(GenerateQRCodeScreenIntent.ShareQr) },
-                            onSave = { onIntent(GenerateQRCodeScreenIntent.SaveQr) },
+                            onClose = { onIntent(GenerateScreenIntent.ClearResult) },
+                            onShare = { onIntent(GenerateScreenIntent.ShareQr) },
+                            onSave = { onIntent(GenerateScreenIntent.SaveQr) },
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         CompactInputPill(
                             text = state.inputText,
-                            onClearResult = { onIntent(GenerateQRCodeScreenIntent.ClearResult) },
+                            onClearResult = { onIntent(GenerateScreenIntent.ClearResult) },
                         )
                     }
                 }
@@ -159,7 +159,7 @@ private fun GenerateContent(
 @Composable
 private fun InputForm(
     state: GenerateScreenState,
-    onIntent: (GenerateQRCodeScreenIntent) -> Unit,
+    onIntent: (GenerateScreenIntent) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -186,7 +186,7 @@ private fun InputForm(
         QrInputField(
             inputText = state.inputText,
             showsTooLongHint = state.showsTooLongHint,
-            onTextChange = { onIntent(GenerateQRCodeScreenIntent.UpdateText(it)) },
+            onTextChange = { onIntent(GenerateScreenIntent.UpdateText(it)) },
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -197,7 +197,7 @@ private fun InputForm(
             onGenerate = {
                 keyboardController?.hide()
                 focusManager.clearFocus(force = true)
-                onIntent(GenerateQRCodeScreenIntent.Generate)
+                onIntent(GenerateScreenIntent.Generate)
             },
         )
     }

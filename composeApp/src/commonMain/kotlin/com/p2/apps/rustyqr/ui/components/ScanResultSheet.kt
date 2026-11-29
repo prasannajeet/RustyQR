@@ -28,7 +28,7 @@ import com.p2.apps.rustyqr.model.QrContentType
 import com.p2.apps.rustyqr.model.RiskVerdict
 import com.p2.apps.rustyqr.model.ScanResult
 import com.p2.apps.rustyqr.model.detectContentType
-import com.p2.apps.rustyqr.ui.mvi.ScanQRCodeScreenIntent
+import com.p2.apps.rustyqr.ui.mvi.ScanScreenIntent
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import rustyqr.composeapp.generated.resources.Res
@@ -41,10 +41,10 @@ import rustyqr.composeapp.generated.resources.scan_clip_label
  * Modal bottom sheet displaying the decoded QR code result.
  *
  * Content taller than half the container opens partially expanded at half the container height and expands to
- * the full content height; shorter content is shown in full. Swiping down sends [ScanQRCodeScreenIntent.DismissSheet].
+ * the full content height; shorter content is shown in full. Swiping down sends [ScanScreenIntent.DismissSheet].
  *
  * Every button sends an intent to [onIntent] and the ViewModel acts on the result: Open sends
- * [ScanQRCodeScreenIntent.OpenContent], Copy sends [ScanQRCodeScreenIntent.CopyContent] and then closes the sheet, and Scan Again
+ * [ScanScreenIntent.OpenContent], Copy sends [ScanScreenIntent.CopyContent] and then closes the sheet, and Scan Again
  * closes it.
  *
  * The sheet opens before the URL risk check finishes. A [RiskVerdict.Suspicious] [urlRisk] adds a warning above the
@@ -55,7 +55,7 @@ import rustyqr.composeapp.generated.resources.scan_clip_label
 fun ScanResultSheet(
     result: ScanResult,
     urlRisk: RiskVerdict?,
-    onIntent: (ScanQRCodeScreenIntent) -> Unit,
+    onIntent: (ScanScreenIntent) -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val scope = rememberCoroutineScope()
@@ -64,14 +64,14 @@ fun ScanResultSheet(
 
     val copyAndDismiss: () -> Unit = {
         scope.launch {
-            onIntent(ScanQRCodeScreenIntent.CopyContent(clipLabel))
+            onIntent(ScanScreenIntent.CopyContent(clipLabel))
             sheetState.hide()
-            onIntent(ScanQRCodeScreenIntent.DismissSheet)
+            onIntent(ScanScreenIntent.DismissSheet)
         }
     }
 
     ModalBottomSheet(
-        onDismissRequest = { onIntent(ScanQRCodeScreenIntent.DismissSheet) },
+        onDismissRequest = { onIntent(ScanScreenIntent.DismissSheet) },
         sheetState = sheetState,
         tonalElevation = 3.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -98,7 +98,7 @@ fun ScanResultSheet(
 
             ScanResultActions(
                 isUrl = contentType == QrContentType.URL,
-                onOpen = { onIntent(ScanQRCodeScreenIntent.OpenContent) },
+                onOpen = { onIntent(ScanScreenIntent.OpenContent) },
                 onCopy = copyAndDismiss,
             )
 
@@ -107,7 +107,7 @@ fun ScanResultSheet(
                 onClick = {
                     scope.launch {
                         sheetState.hide()
-                        onIntent(ScanQRCodeScreenIntent.DismissSheet)
+                        onIntent(ScanScreenIntent.DismissSheet)
                     }
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
