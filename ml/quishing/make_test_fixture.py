@@ -1,4 +1,4 @@
-"""Builds the tiny random-weight BERT that the risk-candle tests run against.
+"""Builds the tiny random-weight BERT that the risk-model tests run against.
 
 The fixture has the same file layout as the real model (model.safetensors, tokenizer.json,
 config.json), so the adapter code under test is the code that loads the real one. It is a few
@@ -12,7 +12,7 @@ scores against these, so a wrong layer, a missing pooler or a swapped label fail
 Usage (from the repo root):
 
     pip install -r ml/quishing/requirements-fixture.txt
-    python ml/quishing/make_test_fixture.py rustySDK/crates/risk-candle/tests/fixtures/tiny-bert
+    python ml/quishing/make_test_fixture.py rustySDK/crates/risk-model/tests/fixtures/tiny-bert
 """
 
 import json
@@ -30,7 +30,7 @@ LAYERS = 2
 HEADS = 2
 INTERMEDIATE = 32
 MAX_POSITIONS = 128
-MAX_TOKENS = 128  # must match MAX_TOKENS in the risk-candle crate
+MAX_TOKENS = 128  # must match MAX_TOKENS in the risk-model crate
 LAYER_NORM_EPS = 1e-12
 SPECIALS = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]"]
 CHARS = list("abcdefghijklmnopqrstuvwxyz0123456789")
@@ -199,4 +199,4 @@ def main(out_dir):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "rustySDK/crates/risk-candle/tests/fixtures/tiny-bert")
+    main(sys.argv[1] if len(sys.argv) > 1 else "rustySDK/crates/risk-model/tests/fixtures/tiny-bert")

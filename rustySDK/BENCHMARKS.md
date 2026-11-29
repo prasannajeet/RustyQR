@@ -32,9 +32,9 @@ Results are stored in `target/criterion/` with HTML reports.
 
 [^cap]: Times the Rust call only. It does not include copying the 1 MB UTF-8 string across the FFI boundary.
 
-## URL risk check (`rusty-qr-risk-candle`)
+## URL risk check (`rusty-qr-risk-model`)
 
-Measured on an x86_64 Linux host with `cargo bench -p rusty-qr-risk-candle --bench risk_benchmarks` (Criterion,
+Measured on an x86_64 Linux host with `cargo bench -p rusty-qr-risk-model --bench risk_benchmarks` (Criterion,
 1 s warm-up, 2 s measurement), against the tiny random-weight test fixture (2 layers, hidden size 16). These numbers
 show the overhead around the model (tokenizer, tensor set-up, Candle dispatch), not the cost of the real model.
 Phone timings with the real model are still to be measured.
@@ -49,7 +49,7 @@ To measure the real model, point `RUSTYQR_RISK_MODEL_DIR` at the folder that hol
 `tokenizer.json` and `config.json`:
 
 ```bash
-cd rustySDK && RUSTYQR_RISK_MODEL_DIR=/path/to/model cargo bench -p rusty-qr-risk-candle --bench risk_benchmarks
+cd rustySDK && RUSTYQR_RISK_MODEL_DIR=/path/to/model cargo bench -p rusty-qr-risk-model --bench risk_benchmarks
 ```
 
 ### Library size

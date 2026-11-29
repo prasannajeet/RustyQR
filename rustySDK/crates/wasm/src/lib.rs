@@ -4,9 +4,11 @@
 //! Every function delegates to the core in one expression. Core errors become JavaScript
 //! `Error` objects carrying the core's message. This crate holds no business logic.
 //!
-//! `UrlRiskChecker` exposes the URL risk check from `rusty-qr-risk-candle`.
+//! `ModelFiles` and `UrlRiskChecker` expose the URL risk check. [`WasmUrlRiskChecker::new`] is this
+//! crate's one reference to the model adapter (`rusty_qr_risk_model`): it is the composition root, and
+//! the model's files arrive as named bytes, so a different model changes that one line.
 
-use rusty_qr_core::risk::RiskVerdict;
+use rusty_qr_core::risk::{ModelFiles, RiskChecker, RiskVerdict};
 use rusty_qr_core::{decoder, encoder};
 use wasm_bindgen::prelude::*;
 
@@ -39,29 +41,47 @@ pub fn library_version() -> String {
     encoder::get_library_version()
 }
 
+/// A model's files, by file name, to load a `UrlRiskChecker` from. Exported to JavaScript as
+/// `ModelFiles`: add every file the model download put in place, and the model takes what it needs.
+#[wasm_bindgen(js_name = ModelFiles)]
+#[derive(Default)]
+pub struct WasmModelFiles {
+    inner: ModelFiles,
+}
+
+#[wasm_bindgen(js_class = ModelFiles)]
+impl WasmModelFiles {
+    /// An empty set of files.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> WasmModelFiles {
+        Self::default()
+    }
+
+    /// Adds one file, replacing any earlier file with the same name.
+    pub fn add(&mut self, name: String, contents: Vec<u8>) {
+        self.inner.insert(name, contents);
+    }
+}
+
 /// The URL risk check, with its model loaded. Exported to JavaScript as `UrlRiskChecker`.
 #[wasm_bindgen(js_name = UrlRiskChecker)]
 pub struct WasmUrlRiskChecker {
-    inner: rusty_qr_risk_candle::UrlRiskChecker,
+    inner: RiskChecker,
 }
 
 #[wasm_bindgen(js_class = UrlRiskChecker)]
 impl WasmUrlRiskChecker {
-    /// Loads the model from the bytes of its `model.safetensors`, `tokenizer.json` and `config.json`,
-    /// and flags scores at or above `threshold`, which comes from the model's evaluation.
+    /// Loads the model from `files` and flags scores at or above `threshold`, which comes from the
+    /// model's evaluation. `files` is used up.
     ///
     /// # Errors
     ///
-    /// Returns a JavaScript `Error` carrying the risk check's message if the threshold is out of range
-    /// or the model files are not valid.
+    /// Returns a JavaScript `Error` carrying the risk check's message if the threshold is out of range,
+    /// a file the model needs is missing, or the files don't make a working model.
     #[wasm_bindgen(constructor)]
-    pub fn new(
-        weights: Vec<u8>,
-        tokenizer_json: &[u8],
-        config_json: &[u8],
-        threshold: f32,
-    ) -> Result<WasmUrlRiskChecker, JsError> {
-        rusty_qr_risk_candle::UrlRiskChecker::new(weights, tokenizer_json, config_json, threshold)
+    pub fn new(files: WasmModelFiles, threshold: f32) -> Result<WasmUrlRiskChecker, JsError> {
+        rusty_qr_risk_model::risk_checker(files.inner, threshold)
             .map(|inner| Self { inner })
             .map_err(JsError::from)
     }

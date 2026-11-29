@@ -56,7 +56,7 @@ training uses its GPU (MPS) by itself; `--cpu` turns that off.
 
    ```bash
    RUSTYQR_RISK_MODEL_DIR=ml/quishing/out/model \
-     cargo test --manifest-path rustySDK/Cargo.toml -p rusty-qr-risk-candle --features real-model --test real_model
+     cargo test --manifest-path rustySDK/Cargo.toml -p rusty-qr-risk-model --features real-model --test real_model
    ```
 
 6. Preview the model card, then publish. The upload needs a Hugging Face **write** token
@@ -108,14 +108,14 @@ checksummed.
 ## Test fixture
 
 `make_test_fixture.py` builds the tiny random-weight BERT in
-`rustySDK/crates/risk-candle/tests/fixtures/tiny-bert/`. It has the same files as the real model
+`rustySDK/crates/risk-model/tests/fixtures/tiny-bert/`. It has the same files as the real model
 (`model.safetensors`, `tokenizer.json`, `config.json`), so the adapter tests load it with the same code.
 It also writes `expected_scores.json`, the scores an independent NumPy implementation of the model
 gives, which the Rust tests compare against Candle.
 
 ```bash
 pip install -r ml/quishing/requirements-fixture.txt
-python ml/quishing/make_test_fixture.py rustySDK/crates/risk-candle/tests/fixtures/tiny-bert
+python ml/quishing/make_test_fixture.py rustySDK/crates/risk-model/tests/fixtures/tiny-bert
 ```
 
 The output is deterministic (fixed seed), so rerunning it changes no files unless the script changes.

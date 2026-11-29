@@ -1,18 +1,19 @@
 //! Benchmarks for the URL risk check.
 //!
 //! By default these run against the tiny test fixture, which only shows the overhead around the model.
-//! To measure the real model, point `RUSTYQR_RISK_MODEL_DIR` at a folder holding its
-//! `model.safetensors`, `tokenizer.json` and `config.json`:
+//! To measure the real model, point `RUSTYQR_RISK_MODEL_DIR` at the folder holding its files. Every
+//! file in it is handed over, the same way the apps hand over what the model download put in place:
 //!
 //! ```text
-//! RUSTYQR_RISK_MODEL_DIR=/path/to/model cargo bench -p rusty-qr-risk-candle
+//! RUSTYQR_RISK_MODEL_DIR=/path/to/model cargo bench -p rusty-qr-risk-model
 //! ```
 
 use std::hint::black_box;
 use std::path::PathBuf;
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use rusty_qr_risk_candle::UrlRiskChecker;
+use rusty_qr_core::risk::{ModelFiles, RiskChecker};
+use rusty_qr_risk_model::risk_checker;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tiny-bert");
 const URLS: [&str; 3] = [
@@ -21,12 +22,16 @@ const URLS: [&str; 3] = [
     "https://kotlinlang.org/docs/multiplatform.html",
 ];
 
-fn load() -> Result<(UrlRiskChecker, String), Box<dyn std::error::Error>> {
+fn load() -> Result<(RiskChecker, String), Box<dyn std::error::Error>> {
     let dir = std::env::var_os("RUSTYQR_RISK_MODEL_DIR").map_or_else(|| PathBuf::from(FIXTURE), PathBuf::from);
-    let weights = std::fs::read(dir.join("model.safetensors"))?;
-    let tokenizer = std::fs::read(dir.join("tokenizer.json"))?;
-    let config = std::fs::read(dir.join("config.json"))?;
-    let checker = UrlRiskChecker::new(weights, &tokenizer, &config, 0.5)?;
+    let mut files = ModelFiles::default();
+    for entry in std::fs::read_dir(&dir)? {
+        let path = entry?.path();
+        if let (true, Some(name)) = (path.is_file(), path.file_name().and_then(|n| n.to_str())) {
+            files.insert(name.to_owned(), std::fs::read(&path)?);
+        }
+    }
+    let checker = risk_checker(files, 0.5)?;
     Ok((checker, dir.display().to_string()))
 }
 
