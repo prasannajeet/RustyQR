@@ -2,12 +2,15 @@
 //!
 //! PRD 5.2 requires that identical inputs yield byte-identical outputs.
 
-use rusty_qr_core::{encoder, QrConfig, QrErrorCorrection};
+mod common;
+
+use common::QR;
+use rusty_qr_core::{QrConfig, QrErrorCorrection};
 
 #[test]
 fn generate_is_deterministic() -> Result<(), Box<dyn std::error::Error>> {
-    let a = encoder::generate_png("test", 256)?;
-    let b = encoder::generate_png("test", 256)?;
+    let a = QR.generate_png("test", 256)?;
+    let b = QR.generate_png("test", 256)?;
     assert_eq!(a, b, "generate_png must be deterministic for identical inputs");
     Ok(())
 }
@@ -22,8 +25,8 @@ fn generate_with_config_is_deterministic() -> Result<(), Box<dyn std::error::Err
         size: 512,
         error_correction: QrErrorCorrection::Quartile,
     };
-    let a = encoder::generate_with_config("determinism check", config_a)?;
-    let b = encoder::generate_with_config("determinism check", config_b)?;
+    let a = QR.generate_with_config("determinism check", config_a)?;
+    let b = QR.generate_with_config("determinism check", config_b)?;
     assert_eq!(a, b, "generate_with_config must be deterministic for identical inputs");
     Ok(())
 }

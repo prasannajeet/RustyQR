@@ -4,7 +4,9 @@
 
 use std::thread;
 
-use rusty_qr_core::{decoder, encoder};
+mod common;
+
+use common::QR;
 
 #[test]
 fn concurrent_generate_does_not_panic() -> Result<(), Box<dyn std::error::Error>> {
@@ -12,7 +14,7 @@ fn concurrent_generate_does_not_panic() -> Result<(), Box<dyn std::error::Error>
         .map(|i| {
             thread::spawn(move || {
                 let content = format!("thread-{i}");
-                encoder::generate_png(&content, 256)
+                QR.generate_png(&content, 256)
             })
         })
         .collect();
@@ -26,12 +28,12 @@ fn concurrent_generate_does_not_panic() -> Result<(), Box<dyn std::error::Error>
 
 #[test]
 fn concurrent_decode_does_not_panic() -> Result<(), Box<dyn std::error::Error>> {
-    let png = encoder::generate_png("concurrent decode", 256)?;
+    let png = QR.generate_png("concurrent decode", 256)?;
 
     let handles: Vec<_> = (0..8)
         .map(|_| {
             let data = png.clone();
-            thread::spawn(move || decoder::decode(&data))
+            thread::spawn(move || QR.decode(&data))
         })
         .collect();
 
@@ -45,7 +47,7 @@ fn concurrent_decode_does_not_panic() -> Result<(), Box<dyn std::error::Error>> 
 
 #[test]
 fn concurrent_mixed_operations() -> Result<(), Box<dyn std::error::Error>> {
-    let png = encoder::generate_png("mixed ops", 256)?;
+    let png = QR.generate_png("mixed ops", 256)?;
 
     let handles: Vec<_> = (0..8)
         .map(|i| {
@@ -53,9 +55,9 @@ fn concurrent_mixed_operations() -> Result<(), Box<dyn std::error::Error>> {
             thread::spawn(move || {
                 if i % 2 == 0 {
                     let content = format!("gen-{i}");
-                    encoder::generate_png(&content, 256).map(|_| ())
+                    QR.generate_png(&content, 256).map(|_| ())
                 } else {
-                    decoder::decode(&data).map(|_| ())
+                    QR.decode(&data).map(|_| ())
                 }
             })
         })

@@ -14,7 +14,7 @@ pub enum QrError {
     #[error("Invalid input: {reason}")]
     InvalidInput { reason: String },
 
-    /// An internal `qrcode` error other than capacity. Content that is simply
+    /// The symbol encoder failed for a reason other than capacity. Content that is simply
     /// too long is reported as [`QrError::ContentTooLong`] instead.
     #[error("Encoding failed: {reason}")]
     EncodingFailed { reason: String },

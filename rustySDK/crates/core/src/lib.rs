@@ -1,43 +1,36 @@
 #![forbid(unsafe_code)]
-//! `rusty-qr-core` — pure-Rust QR code generation and decoding engine.
+//! `rusty-qr-core` — the domain of `RustyQR`: QR code generation and scanning rules, and the URL risk check.
 //!
-//! This crate contains all business logic for encoding QR codes to PNG bytes
-//! and decoding QR codes from image data or raw pixel buffers.
-//! It has **no `UniFFI` dependency** — `UniFFI` derives are added by the sibling
-//! `rusty-qr-ffi` crate so that this core remains a plain Rust library usable
-//! in any context (CLI tools, WASM, server-side, etc.).
+//! Core owns the rules and the ports. It depends on no QR, image or ML library: each one is an adapter in
+//! its own crate that implements a port here, and the FFI and wasm crates wire them together. Core has
+//! **no `UniFFI` dependency** either; the `rusty-qr-ffi` crate adds the derives.
 //!
 //! # Crate layout
 //!
-//! | Module      | Purpose |
-//! |-------------|---------|
-//! | [`encoder`] | QR code generation — text → PNG bytes |
-//! | [`decoder`] | QR code scanning — image bytes or raw pixels → decoded text |
-//! | [`types`]   | Shared value types (`QrConfig`, `QrErrorCorrection`, `ScanResult`) |
-//! | [`error`]   | `QrError` enum used by all fallible operations |
-//! | [`risk`]    | URL risk check: domain types, the model port and `assess` |
+//! | Module     | Purpose |
+//! |------------|---------|
+//! | [`codec`]  | [`QrCodec`]: generation and scanning over the three QR ports |
+//! | [`symbol`] | [`QrMatrix`] and the [`SymbolEncoder`] and [`SymbolReader`] ports |
+//! | [`luma`]   | [`LumaImage`], [`LumaFrame`] and the [`ImageCodec`] port |
+//! | [`types`]  | Shared value types (`QrConfig`, `QrErrorCorrection`, `ScanResult`) |
+//! | [`error`]  | `QrError` enum used by all fallible QR operations |
+//! | [`risk`]   | URL risk check: domain types, the model port and `assess` |
 //!
-//! # Quick start
-//!
-//! ```rust
-//! use rusty_qr_core::{encoder, decoder};
-//!
-//! // Encode text into a QR code PNG
-//! let png_bytes = encoder::generate_png("https://example.com", 256)?;
-//!
-//! // Decode the PNG back to text
-//! let scan = decoder::decode(&png_bytes)?;
-//! assert_eq!(scan.content, "https://example.com");
-//! # Ok::<(), Box<dyn std::error::Error>>(())
-//! ```
+//! The adapters for the QR ports are in `rusty-qr-codec`, whose `qr_codec()` builds a ready [`QrCodec`].
 
-pub mod decoder;
-pub mod encoder;
+pub mod codec;
+mod decoder;
+mod encoder;
 pub mod error;
+pub mod luma;
 pub mod risk;
+pub mod symbol;
 pub mod types;
 
+pub use codec::QrCodec;
 pub use error::QrError;
+pub use luma::{ImageCodec, LumaFrame, LumaImage, MAX_DECODE_DIMENSION};
+pub use symbol::{QrMatrix, SymbolEncoder, SymbolReader};
 pub use types::{QrConfig, QrErrorCorrection, ScanResult};
 
 /// Returns the version of this library as declared in `Cargo.toml`. Never empty.

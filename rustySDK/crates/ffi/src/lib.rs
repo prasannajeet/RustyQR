@@ -15,24 +15,29 @@
 //!
 //! | Function                | Maps to |
 //! |-------------------------|---------|
-//! | `generate_png`          | `rusty_qr_core::encoder::generate_png` |
-//! | `decode_qr_from_raw`    | `rusty_qr_core::decoder::decode_from_raw` |
+//! | `generate_png`          | `QrCodec::generate_png` |
+//! | `decode_qr_from_raw`    | `QrCodec::decode_from_raw` |
 //! | `get_library_version`   | `rusty_qr_core::library_version` |
-//! | `content_fits`          | `rusty_qr_core::encoder::content_fits` |
+//! | `content_fits`          | `QrCodec::content_fits` |
 //! | `FfiUrlRiskChecker`     | `rusty_qr_core::risk::RiskChecker` (the URL risk check) |
 //!
 //! The risk check has its own error type, [`FfiRiskError`], mirroring
 //! [`rusty_qr_core::risk::RiskError`]. It is a separate bounded context, so QR callers that handle
 //! every [`FfiQrError`] variant are not affected by it.
 //!
-//! [`FfiUrlRiskChecker::new`] is this crate's one reference to the model adapter
-//! (`rusty_qr_risk_model`): it is the composition root. Everything else, the model's files included,
-//! crosses as domain types, so a different model changes that one line and the dependency.
+//! This crate is a composition root. It names each adapter crate once: [`QR`] is the one reference to
+//! the QR adapters (`rusty_qr_codec`), and [`FfiUrlRiskChecker::new`] the one reference to the model
+//! adapter (`rusty_qr_risk_model`). Everything else crosses as domain types, so a different adapter changes
+//! that one line and the dependency.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use rusty_qr_core::risk::{ModelFiles, RiskChecker};
+use rusty_qr_core::QrCodec;
+
+/// The QR codec every export uses, built on first use and shared: it holds no mutable state.
+static QR: LazyLock<QrCodec> = LazyLock::new(rusty_qr_codec::qr_codec);
 
 uniffi::setup_scaffolding!();
 
@@ -234,7 +239,7 @@ impl From<rusty_qr_core::risk::RiskError> for FfiRiskError {
 /// the smallest code, 185 for the largest); a smaller size fails with `InvalidInput`.
 #[uniffi::export]
 fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, FfiQrError> {
-    rusty_qr_core::encoder::generate_png(content, size).map_err(FfiQrError::from)
+    QR.generate_png(content, size).map_err(FfiQrError::from)
 }
 
 /// Decodes a QR code from a raw grayscale pixel buffer.
@@ -243,7 +248,7 @@ fn generate_png(content: &str, size: u32) -> Result<Vec<u8>, FfiQrError> {
 /// directly so no PNG round-trip is needed.
 #[uniffi::export]
 fn decode_qr_from_raw(pixels: &[u8], width: u32, height: u32) -> Result<FfiScanResult, FfiQrError> {
-    rusty_qr_core::decoder::decode_from_raw(pixels, width, height)
+    QR.decode_from_raw(pixels, width, height)
         .map(FfiScanResult::from)
         .map_err(FfiQrError::from)
 }
@@ -259,7 +264,7 @@ fn get_library_version() -> String {
 /// `true` guarantees generation at any size in `185..=4096` (a version 40 code at one pixel per module).
 #[uniffi::export]
 fn content_fits(content: &str) -> Result<bool, FfiQrError> {
-    rusty_qr_core::encoder::content_fits(content).map_err(FfiQrError::from)
+    QR.content_fits(content).map_err(FfiQrError::from)
 }
 
 #[cfg(test)]
@@ -303,14 +308,16 @@ mod tests {
     #[test]
     fn generate_png_delegates_to_core() -> Result<(), FfiQrError> {
         let ffi_result = generate_png("hello", 256)?;
-        let core_result = rusty_qr_core::encoder::generate_png("hello", 256).map_err(FfiQrError::from)?;
+        let core_result = rusty_qr_codec::qr_codec()
+            .generate_png("hello", 256)
+            .map_err(FfiQrError::from)?;
         assert_eq!(ffi_result, core_result, "FFI and core must produce identical bytes");
         Ok(())
     }
 
     #[test]
     fn decode_qr_from_raw_delegates_to_core() -> Result<(), FfiQrError> {
-        let png = rusty_qr_core::encoder::generate_png("raw delegation", 256).map_err(FfiQrError::from)?;
+        let png = QR.generate_png("raw delegation", 256).map_err(FfiQrError::from)?;
 
         // Convert PNG to raw grayscale pixels via the image crate (dev-dependency).
         let img = image::load_from_memory(&png).map_err(|e| FfiQrError::ImageError { reason: e.to_string() })?;
@@ -333,7 +340,9 @@ mod tests {
     fn content_fits_delegates_to_core() -> Result<(), FfiQrError> {
         for content in ["hello", &"a".repeat(2332), &"7".repeat(5597)] {
             let ffi_result = content_fits(content)?;
-            let core_result = rusty_qr_core::encoder::content_fits(content).map_err(FfiQrError::from)?;
+            let core_result = rusty_qr_codec::qr_codec()
+                .content_fits(content)
+                .map_err(FfiQrError::from)?;
             assert_eq!(
                 ffi_result,
                 core_result,

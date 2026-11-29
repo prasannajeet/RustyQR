@@ -1,4 +1,4 @@
-//! Capacity decision and segmentation for QR data.
+//! Capacity decision and segmentation for QR data, built on the `qrcode` crate.
 //!
 //! [`encode_bits`] is THE capacity decision: generation and `content_fits` both call it, so "the
 //! bits were built" is exactly "generation will not return `ContentTooLong`".
@@ -35,7 +35,7 @@ const CLASSES: [RangeInclusive<i16>; 3] = [1..=9, 10..=26, 27..=40];
 ///   scanners (iOS Camera, `ZXing`, Google Lens) decode as Shift-JIS and garble.
 ///
 /// Input over [`MAX_ENCODABLE_BYTES`] is rejected first, so a huge paste costs no parsing.
-pub(super) fn encode_bits(data: &[u8], level: EcLevel) -> Option<Bits> {
+pub(crate) fn encode_bits(data: &[u8], level: EcLevel) -> Option<Bits> {
     if data.len() > MAX_ENCODABLE_BYTES {
         return None;
     }
@@ -330,8 +330,8 @@ mod tests {
             encode_bits(text.as_bytes(), level).ok_or("must fit")?.version(),
             Version::Normal(9)
         );
-        let png = crate::encoder::generate_png(&text, 512)?;
-        assert_eq!(crate::decoder::decode(&png)?.content, text);
+        let png = crate::qr_codec().generate_png(&text, 512)?;
+        assert_eq!(crate::qr_codec().decode(&png)?.content, text);
         Ok(())
     }
 
@@ -351,8 +351,8 @@ mod tests {
             encode_bits(data, level).ok_or("must fit")?.version(),
             Version::Normal(2)
         );
-        let png = crate::encoder::generate_png(text, 512)?;
-        assert_eq!(crate::decoder::decode(&png)?.content, text);
+        let png = crate::qr_codec().generate_png(text, 512)?;
+        assert_eq!(crate::qr_codec().decode(&png)?.content, text);
         Ok(())
     }
 

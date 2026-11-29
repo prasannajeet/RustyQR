@@ -1243,9 +1243,6 @@ name = "qrcode"
 version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
-dependencies = [
- "image",
-]
 
 [[package]]
 name = "quote"
@@ -1421,13 +1418,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
-name = "rusty-qr-core"
+name = "rusty-qr-codec"
 version = "0.1.0"
 dependencies = [
  "criterion",
  "image",
  "qrcode",
  "rqrr",
+ "rusty-qr-core",
+]
+
+[[package]]
+name = "rusty-qr-core"
+version = "0.1.0"
+dependencies = [
  "thiserror 2.0.18",
 ]
 
@@ -1436,6 +1440,7 @@ name = "rusty-qr-ffi"
 version = "0.1.0"
 dependencies = [
  "image",
+ "rusty-qr-codec",
  "rusty-qr-core",
  "rusty-qr-risk-model",
  "thiserror 2.0.18",
@@ -1460,6 +1465,7 @@ dependencies = [
 name = "rusty-qr-wasm"
 version = "0.1.0"
 dependencies = [
+ "rusty-qr-codec",
  "rusty-qr-core",
  "rusty-qr-risk-model",
  "wasm-bindgen",

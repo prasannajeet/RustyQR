@@ -1,10 +1,12 @@
 //! Capacity contract of the public API: how much content fits, per mode and error-correction level.
 //!
 //! `content_fits` and generation must agree at every boundary, and what fits must scan back. White-box checks of
-//! the segmentation itself live beside the code in `src/encoder/segment.rs`.
+//! the segmentation itself live beside the code in `src/segment.rs`.
 
-use rusty_qr_core::encoder::{content_fits, generate_png, generate_with_config};
-use rusty_qr_core::{decoder, QrConfig, QrError, QrErrorCorrection};
+mod common;
+
+use common::QR;
+use rusty_qr_core::{QrConfig, QrError, QrErrorCorrection};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -85,7 +87,7 @@ fn generation_accepts(content: &str, level: QrErrorCorrection) -> TestResult<boo
         size: SIZE,
         error_correction: level,
     };
-    match generate_with_config(content, config) {
+    match QR.generate_with_config(content, config) {
         Ok(_) => Ok(true),
         Err(QrError::ContentTooLong { .. }) => Ok(false),
         Err(other) => Err(other.into()),
@@ -101,7 +103,7 @@ fn scan_to_overflow(unit: &str, guarantee: usize) -> TestResult<(String, String)
     for next in unit.chars().cycle().take(SCAN_LIMIT) {
         let previous_len = text.len();
         text.push(next);
-        if !content_fits(&text)? {
+        if !QR.content_fits(&text)? {
             assert!(
                 previous_len + next.len_utf8() > guarantee,
                 "{} bytes of {unit:?} must always fit",
@@ -137,11 +139,11 @@ fn content_fits_agrees_with_the_boundary_table_at_level_m() -> TestResult {
         .filter(|(_, level, _)| *level == QrErrorCorrection::Medium)
     {
         assert!(
-            content_fits(&text_of_len(unit, capacity))?,
+            QR.content_fits(&text_of_len(unit, capacity))?,
             "{capacity} bytes of {unit:?} must fit"
         );
         assert!(
-            !content_fits(&text_of_len(unit, capacity + 1))?,
+            !QR.content_fits(&text_of_len(unit, capacity + 1))?,
             "{} bytes of {unit:?} must not fit",
             capacity + 1
         );
@@ -155,9 +157,9 @@ fn utf8_capacity_is_measured_in_bytes_not_characters() -> TestResult {
     let few_chars = "é".repeat(UTF8_CAPACITY_M / 2 + 1);
     assert!(few_chars.chars().count() <= UTF8_CAPACITY_M);
     assert!(few_chars.len() > UTF8_CAPACITY_M);
-    assert!(!content_fits(&few_chars)?);
+    assert!(!QR.content_fits(&few_chars)?);
     assert!(matches!(
-        generate_png(&few_chars, SIZE),
+        QR.generate_png(&few_chars, SIZE),
         Err(QrError::ContentTooLong { .. })
     ));
     Ok(())
@@ -166,16 +168,16 @@ fn utf8_capacity_is_measured_in_bytes_not_characters() -> TestResult {
 #[test]
 fn digits_exceed_the_byte_capacity() -> TestResult {
     let digits = "7".repeat(BYTE_CAPACITY_M + 1);
-    assert!(content_fits(&digits)?, "numeric mode packs more characters");
-    assert!(generate_png(&digits, SIZE).is_ok());
+    assert!(QR.content_fits(&digits)?, "numeric mode packs more characters");
+    assert!(QR.generate_png(&digits, SIZE).is_ok());
     Ok(())
 }
 
 #[test]
 fn oversized_paste_is_rejected() -> TestResult {
     let paste = "a".repeat(100_000);
-    assert!(!content_fits(&paste)?);
-    let result = generate_png(&paste, SIZE);
+    assert!(!QR.content_fits(&paste)?);
+    let result = QR.generate_png(&paste, SIZE);
     assert!(
         matches!(result, Err(QrError::ContentTooLong { .. })),
         "got {:?}",
@@ -195,16 +197,16 @@ fn digit_heavy_text_fits_beyond_the_byte_capacity_and_scans() -> TestResult {
     );
     assert!(generation_accepts(&fitting, QrErrorCorrection::Medium)?);
     assert!(!generation_accepts(&overflowing, QrErrorCorrection::Medium)?);
-    let png = generate_png(&fitting, SCAN_SIZE)?;
-    assert_eq!(decoder::decode(&png)?.content, fitting);
+    let png = QR.generate_png(&fitting, SCAN_SIZE)?;
+    assert_eq!(QR.decode(&png)?.content, fitting);
     Ok(())
 }
 
 #[test]
 fn x12345_at_the_limit_scans() -> TestResult {
     let at_limit = text_of_len("x12345", BYTE_CAPACITY_M);
-    let png = generate_png(&at_limit, SCAN_SIZE)?;
-    assert_eq!(decoder::decode(&png)?.content, at_limit);
+    let png = QR.generate_png(&at_limit, SCAN_SIZE)?;
+    assert_eq!(QR.decode(&png)?.content, at_limit);
     Ok(())
 }
 
@@ -227,11 +229,11 @@ fn cjk_and_emoji_fill_the_utf8_capacity() -> TestResult {
 fn digit_run_beside_non_ascii_keeps_numeric_packing_and_scans() -> TestResult {
     let text = format!("é{}", "7".repeat(3000));
     assert!(
-        content_fits(&text)?,
+        QR.content_fits(&text)?,
         "the digit run must stay numeric next to non-ASCII"
     );
-    let png = generate_png(&text, SCAN_SIZE)?;
-    assert_eq!(decoder::decode(&png)?.content, text);
+    let png = QR.generate_png(&text, SCAN_SIZE)?;
+    assert_eq!(QR.decode(&png)?.content, text);
     Ok(())
 }
 
@@ -245,8 +247,8 @@ fn non_ascii_text_scans_back_as_utf8() -> TestResult {
         "😀🎉 ok",
         "ÀÉÎ",
     ] {
-        let png = generate_png(text, 512)?;
-        assert_eq!(decoder::decode(&png)?.content, text);
+        let png = QR.generate_png(text, 512)?;
+        assert_eq!(QR.decode(&png)?.content, text);
     }
     Ok(())
 }
